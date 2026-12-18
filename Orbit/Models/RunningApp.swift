@@ -5,15 +5,21 @@
 
 import AppKit
 import Foundation
+import OSLog
 
-/// A running application as represented by one card in Orbit.
+private let appOpenLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "app.orbstone.local", category: "AppActivation")
+
+/// 应用或固定槽位在弹窗里的卡片数据。
 struct AppRecord: Identifiable, Equatable {
     let id: String
     let name: String
     let icon: NSImage
     let bundleURL: URL?
+    let bundleIdentifier: String?
     let processIdentifier: pid_t
     let isOrbit: Bool
+    let isEmptySlot: Bool
+    let folderURL: URL?
 
     init(
         id: String,
@@ -21,14 +27,20 @@ struct AppRecord: Identifiable, Equatable {
         icon: NSImage,
         bundleURL: URL?,
         processIdentifier: pid_t,
-        isOrbit: Bool = false
+        isOrbit: Bool = false,
+        bundleIdentifier: String? = nil,
+        isEmptySlot: Bool = false,
+        folderURL: URL? = nil
     ) {
         self.id = id
         self.name = name
         self.icon = icon
         self.bundleURL = bundleURL
+        self.bundleIdentifier = bundleIdentifier
         self.processIdentifier = processIdentifier
         self.isOrbit = isOrbit
+        self.isEmptySlot = isEmptySlot
+        self.folderURL = folderURL
     }
 
     /// 两条记录指向同一个应用即视为相等；图标对象换了新实例不算变化。
@@ -139,13 +151,21 @@ extension AppRecord {
         raisingAllWindows: Bool = true,
         reopeningWhenWindowless: Bool = true
     ) -> Bool {
-        if let running = NSRunningApplication(processIdentifier: processIdentifier) {
+        if processIdentifier > 0,
+           let running = NSRunningApplication(processIdentifier: processIdentifier),
+           !running.isTerminated,
+           bundleIdentifier == nil || running.bundleIdentifier == bundleIdentifier {
             if running.isHidden {
                 running.unhide()
             }
 
+            /* macOS 14 起附件应用非前台时发出的 activate 会被系统忽略，且进程内
+               frontmostApplication 只是乐观缓存；必须先成为前台再让出激活 */
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.yieldActivation(to: running)
             let options: NSApplication.ActivationOptions = raisingAllWindows ? [.activateAllWindows] : []
             if running.activate(options: options) {
+                appOpenLogger.notice("cooperative activate app=\(id, privacy: .public)")
                 // 激活成功但没有窗口：让 bundle 自己重开一个。
                 if reopeningWhenWindowless,
                    !WindowServerInspector.hasOnscreenWindow(processIdentifier: processIdentifier) {
@@ -155,22 +175,39 @@ extension AppRecord {
             }
         }
 
-        // 进程不在了，或激活被系统拒绝（常见于全屏 Space）：走 open bundle。
+        // 进程不在了，或激活被系统拒绝（常见于全屏 Space）：让出激活后走 open bundle。
+        NSApp.activate(ignoringOtherApps: true)
+        if let bundleIdentifier {
+            NSApp.yieldActivation(toApplicationWithBundleIdentifier: bundleIdentifier)
+        }
         return reopenBundle()
     }
 
     @discardableResult
     private func reopenBundle() -> Bool {
-        guard let bundleURL else { return false }
+        // 固定槽位保留 Bundle ID，确认时重新解析已安装应用的位置。
+        let workspace = NSWorkspace.shared
+        let applicationURL = bundleIdentifier.flatMap(workspace.urlForApplication(withBundleIdentifier:)) ?? bundleURL
+        guard let applicationURL else {
+            appOpenLogger.error("No installed bundle found for app=\(id, privacy: .public)")
+            return false
+        }
 
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.hidesOthers = false
 
-        NSWorkspace.shared.openApplication(at: bundleURL, configuration: configuration) { _, error in
+        let cardID = id
+        workspace.openApplication(at: applicationURL, configuration: configuration) { application, error in
             if let error {
-                NSLog("Orbit: could not reopen %@ — %@", name, error.localizedDescription)
+                appOpenLogger.error("open failed app=\(cardID, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
+                return
             }
+            guard let application, application.processIdentifier > 0, !application.isTerminated else {
+                appOpenLogger.error("App exited before open completed app=\(cardID, privacy: .public)")
+                return
+            }
+            appOpenLogger.notice("opened app=\(cardID, privacy: .public) pid=\(application.processIdentifier)")
         }
         return true
     }

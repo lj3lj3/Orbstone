@@ -1,42 +1,50 @@
-/* Orbit — zh-Hans */
+/* Orbstone — zh-Hans */
 
 /* Menu bar */
 "statusMenu.permission.granted" = "快捷键已就绪";
 "statusMenu.permission.missing" = "需要辅助功能权限";
-"statusMenu.hint.hold" = "按住 %@ 显示 Orbit";
+"statusMenu.hint.hold" = "按住 %@ 显示 Orbstone";
 "statusMenu.grantAccess" = "打开辅助功能设置…";
 "statusMenu.preview.missing" = "窗口预览需要重新授权";
 "statusMenu.grantScreenRecording" = "打开屏幕录制设置…";
 "statusMenu.preferences" = "设置…";
-"statusMenu.quit" = "退出 Orbit";
+"statusMenu.quit" = "退出 Orbstone";
 
 /* Settings — window and permissions */
 "prefs.windowTitle" = "设置";
 "prefs.tab.general" = "通用";
 "prefs.tab.shortcuts" = "快捷键";
 "prefs.tab.appearance" = "外观";
-"prefs.access.granted" = "Orbit 已获得辅助功能权限";
-"prefs.access.missing" = "Orbit 需要辅助功能权限";
+"prefs.slot.empty" = "空槽位";
+"prefs.slot.clear" = "清空槽位";
+"prefs.slot.chooseTarget" = "选择 App 或文件夹。";
+"prefs.trigger.ijklDirections" = "使用 I/J/K/L 作为方向键";
+"ring.folder.openFailed" = "无法打开文件夹。";
+"prefs.access.granted" = "Orbstone 已获得辅助功能权限";
+"prefs.access.missing" = "Orbstone 需要辅助功能权限";
 "prefs.access.grant" = "去授权…";
+"prefs.inputMonitoring.granted" = "Orbstone 已获得输入监控权限";
+"prefs.inputMonitoring.missing" = "Orbstone 需要输入监控权限";
+"prefs.inputMonitoring.note" = "在系统设置 → 隐私与安全性 → 输入监控里给 Orbstone 打勾";
 
 /* Settings — language */
 "prefs.group.language" = "语言";
 "prefs.language.picker" = "界面语言";
-"prefs.language.restartNote" = "重新启动 Orbit 后新语言才会生效。";
-"prefs.language.restartFailed" = "Orbit 没能重新启动，当前这个还在运行。可以再试一次，或者自己退出后重新打开。";
-"prefs.language.restart" = "重新启动 Orbit";
+"prefs.language.restartNote" = "重新启动 Orbstone 后新语言才会生效。";
+"prefs.language.restartFailed" = "Orbstone 没能重新启动，当前这个还在运行。可以再试一次，或者自己退出后重新打开。";
+"prefs.language.restart" = "重新启动 Orbstone";
 "language.system" = "跟随系统";
 
 /* Settings — ring */
 "prefs.group.ring" = "环形界面";
 "prefs.ring.order" = "排列卡片";
-"prefs.ring.openingBehavior" = "打开 Orbit 时";
+"prefs.ring.openingBehavior" = "打开 Orbstone 时";
 "prefs.ring.order.note" = "最近的切换目标固定在最上方，其余最近应用按名称排列。";
-"prefs.ring.openingBehavior.note" = "“从取消开始”不会选中任何目标；“快速切换”会选中 12 点目标，松手立即切换。";
+"prefs.ring.openingBehavior.note" = "“从取消开始”不会预选槽位。未用方向键唤出时，“快速切换”会预选第一个非空槽位。";
 "prefs.ring.instantOpening" = "直接显示扇形";
-"prefs.ring.instantOpening.note" = "打开 Orbit 时直接显示完整扇形，不播放展开动画。";
+"prefs.ring.instantOpening.note" = "打开 Orbstone 时直接显示完整扇形，不播放展开动画。";
 "prefs.ring.showOrbitCard" = "显示清理卡片";
-"prefs.ring.showOrbitCard.note" = "显示 Orbit 清理卡片，用于关闭没有打开窗口的应用。";
+"prefs.ring.showOrbitCard.note" = "显示 Orbstone 清理卡片，用于关闭没有打开窗口的应用。";
 
 /* Settings — summoning */
 "prefs.group.trigger" = "唤出方式";
@@ -55,6 +63,8 @@
 "prefs.appearance.cardFinish" = "卡片材质";
 "prefs.appearance.preview" = "卡片预览";
 "prefs.appearance.accentColor" = "强调颜色";
+"prefs.appearance.accentColor.system" = "系统默认";
+"prefs.appearance.accentColor.custom" = "自定义颜色";
 
 "prefs.group.ringBackdrop" = "圆环背景";
 "prefs.appearance.ringBackdrop" = "显示圆环背景";
@@ -71,23 +81,24 @@
 "prefs.preview.enabled" = "显示窗口预览";
 "prefs.preview.size" = "预览大小";
 "prefs.preview.sizeValue" = "%d%%";
-"prefs.preview.needsRecording" = "需要屏幕录制权限。授权后请重新启动 Orbit。";
+"prefs.preview.needsRecording" = "需要屏幕录制权限。授权后请重新启动 Orbstone。";
 "prefs.preview.openSystemSettings" = "打开系统设置";
 "prefs.preview.note" = "选中应用时，在环形右侧显示它所有窗口的截图。需要屏幕录制权限。";
 
 /* Settings — login */
 "prefs.startup.launchAtLogin" = "开机自动启动";
 "prefs.startup.showWelcome" = "启动时显示欢迎页";
-"prefs.startup.showWelcome.note" = "提醒你 Orbit 怎么唤出。不需要了就关掉。";
+"prefs.startup.showWelcome.note" = "提醒你 Orbstone 怎么唤出。不需要了就关掉。";
 
 /* Settings — shortcut reference */
 "prefs.group.cheatSheet" = "快捷键速查";
 "prefs.hint.hold" = "按住 %@ 唤出环形界面";
+"prefs.hint.holdAndArrow" = "按住 %@ 再按方向键唤出圆环。";
 "prefs.hint.move" = "方向键或 Tab 在应用之间移动";
 "prefs.hint.letters" = "按字母键直接跳到对应应用";
 "prefs.hint.numbers" = "数字键 1–9 直接选中应用";
 "prefs.hint.clear" = "按 %@ 取消当前选择";
-"prefs.hint.release" = "松开触发键即切换并关闭";
+"prefs.hint.release" = "松开触发键或按 Enter 确认，按 Esc 取消。";
 
 /* Modifier keys */
 "triggerKey.option" = "Option";
@@ -127,11 +138,11 @@
 "preview.empty.message" = "将光标移到卡片上或选择卡片，以预览它的窗口。";
 "preview.loading.title" = "正在加载预览";
 "preview.loading.message" = "正在获取最新的窗口画面。";
-"preview.orbit.title" = "Orbit 正在运行";
-"preview.orbit.message" = "Orbit 常驻菜单栏，没有可预览的窗口。";
-"preview.orbit.hint" = "将 Orbit 卡片拖到中心，关闭没有打开窗口的应用。";
+"preview.orbit.title" = "Orbstone 正在运行";
+"preview.orbit.message" = "Orbstone 常驻菜单栏，没有可预览的窗口。";
+"preview.orbit.hint" = "将 Orbstone 卡片拖到中心，关闭没有打开窗口的应用。";
 "preview.permission.title" = "需要屏幕录制权限";
-"preview.permission.message" = "请在系统设置中允许 Orbit 访问屏幕录制，以显示窗口预览。";
+"preview.permission.message" = "请在系统设置中允许 Orbstone 访问屏幕录制，以显示窗口预览。";
 "preview.permission.action" = "打开屏幕录制设置…";
 "preview.noWindows.title" = "没有打开的窗口";
 "preview.noWindows.message" = "此应用正在运行，但没有可预览的窗口。";
@@ -143,7 +154,7 @@
 "accessibility.select" = "选择但不立即跳转。";
 
 /* Onboarding */
-"onboarding.title" = "Orbit";
+"onboarding.title" = "Orbstone";
 "onboarding.description" = "正在运行的应用，一环即达。\n按住、选中、松手。";
 "onboarding.start" = "上手试试";
 "onboarding.showOnLaunch" = "启动时显示这一页";
@@ -154,5 +165,12 @@
 "onboarding.trigger.note" = "默认使用 Option 作为触发键";
 
 /* Fallbacks */
-"app.orbit" = "Orbit";
+"app.orbit" = "Orbstone";
 "app.unnamed" = "未命名应用";
+
+/* Settings — inline notes */
+"prefs.trigger.letterKeys.note" = "唤出圆环后，按 App 或文件夹名称的首字母。开启 I/J/K/L 映射时，这四个键优先控制方向。";
+"prefs.trigger.numberKeys.note" = "唤出后按 1–9 选择槽位，从正上方开始顺时针编号。";
+"prefs.trigger.ijklDirections.note" = "I ↑、J ←、K ↓、L →，可用于唤出、导航和切换近远环；原方向键照常可用。";
+"prefs.appearance.cardFinish.note" = "纯白 / 纯黑 / 跟随系统控制圆环的浅色或深色外观，也影响快捷键提示文字；玻璃渐变底色由图标取色。";
+"prefs.appearance.accentColor.note" = "系统默认跟随 macOS 强调色；切回自定义颜色会恢复之前所选的颜色。";

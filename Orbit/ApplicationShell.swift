@@ -91,6 +91,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     /// 有权限就装上（或修好）事件监听；没权限时让监听器等权限，反复调用也无副作用。
     private func resumeEventTapIfPermitted() {
         TriggerMonitor.shared.beginMonitoring()
+        TrackpadGestureMonitor.shared.start()
+        requestInputMonitoringIfNeeded()
     }
 
     /// 没有辅助功能权限时，让系统弹出授权框。
@@ -104,6 +106,12 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         guard !TriggerMonitor.accessibilityIsTrusted() else { return }
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
+    }
+
+    /// 触控板手势需要 Input Monitoring；TCC 记住结果，重复调用不会反复弹框。
+    private func requestInputMonitoringIfNeeded() {
+        guard CharmstoneConfig.trackpadGestureEnabled else { return }
+        TrackpadGestureMonitor.requestInputMonitoring()
     }
 
     private func presentWelcomeIfNeeded() {
@@ -125,8 +133,9 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { notification in
             let anchor = (notification.object as? NSValue)?.pointValue ?? NSEvent.mouseLocation
-            Task { @MainActor in
-                OrbitWindowController.shared.show(at: anchor)
+            let initialDirection = notification.userInfo?["initialDirection"] as? CharmstoneArrow
+            MainActor.assumeIsolated {
+                OrbitWindowController.shared.show(at: anchor, initialDirection: initialDirection)
             }
         }
     }
@@ -163,7 +172,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
             ?? NSImage(systemSymbolName: "circle.dotted.circle", accessibilityDescription: nil)
         image?.isTemplate = true
         image?.size = NSSize(width: 18, height: 18)
-        image?.accessibilityDescription = "Orbit"
+        image?.accessibilityDescription = "Orbstone"
 
         guard needsAttention, let image else { return image }
         return badged(image)
@@ -212,14 +221,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(infoItem(
             isAuthorized ? "statusMenu.permission.granted" : "statusMenu.permission.missing"
         ))
-        // 只在预览真的用不了时才多这一行。权限齐全的人看到的菜单和以前一模一样。
+        // 仅在预览不可用时显示权限提示。
         if previewNeedsAccess {
             menu.addItem(infoItem("statusMenu.preview.missing"))
         }
-        menu.addItem(infoItem(String(
-            format: NSLocalizedString("statusMenu.hint.hold", comment: "How to summon Orbit"),
-            OrbitPreferences.summonKey.glyph
-        )))
         menu.addItem(.separator())
 
         if !isAuthorized {
@@ -288,9 +293,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
 enum SystemSettingsLink: String {
     case accessibility = "Privacy_Accessibility"
     case screenRecording = "Privacy_ScreenCapture"
+    case inputMonitoring = "Privacy_ListenEvent"
 
     func open() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(rawValue)") else {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(rawValue)") else {
             return
         }
         NSWorkspace.shared.open(url)

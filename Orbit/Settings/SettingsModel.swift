@@ -44,30 +44,10 @@ final class SettingsModel: ObservableObject {
         syncing {
             launchAtLogin = LoginItemService.reload()
             hasAccessibility = TriggerMonitor.accessibilityIsTrusted()
-            hasScreenRecording = WindowPreviewService.hasScreenRecordingPermission()
         }
     }
 
     // MARK: - 触发
-
-    @Published var summonHoldDuration: Double = OrbitPreferences.summonHoldDuration {
-        didSet { writeThrough { OrbitPreferences.summonHoldDuration = summonHoldDuration } }
-    }
-
-    @Published var summonKey: ShortcutKey = OrbitPreferences.summonKey {
-        didSet {
-            writeThrough {
-                OrbitPreferences.summonKey = summonKey
-                // 把触发键设成原本的"取消选择键"会让后者自动失效，
-                // 所以要把 OrbitPreferences 消解后的结果读回来。
-                syncing { clearSelectionKey = OrbitPreferences.clearSelectionKey }
-            }
-        }
-    }
-
-    @Published var clearSelectionKey: ShortcutKey = OrbitPreferences.clearSelectionKey {
-        didSet { writeThrough { OrbitPreferences.clearSelectionKey = clearSelectionKey } }
-    }
 
     @Published var letterShortcutsEnabled: Bool = OrbitPreferences.letterShortcutsEnabled {
         didSet { writeThrough { OrbitPreferences.letterShortcutsEnabled = letterShortcutsEnabled } }
@@ -92,41 +72,11 @@ final class SettingsModel: ObservableObject {
     }
 
     @Published var accentColor: Color = OrbitPreferences.accentColor {
-        didSet {
-            writeThrough {
-                OrbitPreferences.accentColor = accentColor
-                // 圆盘颜色没被单独设过时是跟着 accent 走的，所以要把它读回来，
-                // 否则设置窗口里的色块会停在旧 accent 上，而圆环已经换色了。
-                guard OrbitPreferences.ringBackdropMode == .followAccent else { return }
-                syncing { ringBackdropColor = OrbitPreferences.ringBackdropColor }
-            }
-        }
+        didSet { writeThrough { OrbitPreferences.accentColor = accentColor } }
     }
 
-    @Published var ringBackdropEnabled: Bool = OrbitPreferences.ringBackdropEnabled {
-        didSet { writeThrough { OrbitPreferences.ringBackdropEnabled = ringBackdropEnabled } }
-    }
-
-    @Published var ringBackdropMode: RingBackdropMode = OrbitPreferences.ringBackdropMode {
-        didSet {
-            writeThrough {
-                OrbitPreferences.ringBackdropMode = ringBackdropMode
-                guard ringBackdropMode == .followAccent else { return }
-                syncing { ringBackdropColor = OrbitPreferences.ringBackdropColor }
-            }
-        }
-    }
-
-    @Published var ringBackdropColor: Color = OrbitPreferences.ringBackdropColor {
-        didSet { writeThrough { OrbitPreferences.ringBackdropColor = ringBackdropColor } }
-    }
-
-    @Published var hideWindowlessApps: Bool = OrbitPreferences.hideWindowlessApps {
-        didSet { writeThrough { OrbitPreferences.hideWindowlessApps = hideWindowlessApps } }
-    }
-
-    @Published var showOrbitCard: Bool = OrbitPreferences.showOrbitCard {
-        didSet { writeThrough { OrbitPreferences.showOrbitCard = showOrbitCard } }
+    @Published var usesSystemAccentColor = OrbitPreferences.usesSystemAccentColor {
+        didSet { writeThrough { OrbitPreferences.usesSystemAccentColor = usesSystemAccentColor } }
     }
 
     // MARK: - 界面语言
@@ -183,35 +133,12 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    /// Slider 要的是 Double，配置项存的是 CGFloat。
-    @Published var previewScale: Double = Double(OrbitPreferences.previewScale) {
-        didSet { writeThrough { OrbitPreferences.previewScale = CGFloat(previewScale) } }
-    }
-
-    @Published var ringOrder: RingOrder = OrbitPreferences.ringOrder {
-        didSet { writeThrough { OrbitPreferences.ringOrder = ringOrder } }
-    }
-
     @Published var ringOpeningBehavior: RingOpeningBehavior = OrbitPreferences.ringOpeningBehavior {
         didSet { writeThrough { OrbitPreferences.ringOpeningBehavior = ringOpeningBehavior } }
     }
 
     @Published var instantRingOpening: Bool = OrbitPreferences.instantRingOpening {
         didSet { writeThrough { OrbitPreferences.instantRingOpening = instantRingOpening } }
-    }
-
-    // MARK: - 窗口预览
-
-    @Published var windowPreviewEnabled: Bool = OrbitPreferences.windowPreviewEnabled {
-        didSet {
-            writeThrough {
-                OrbitPreferences.windowPreviewEnabled = windowPreviewEnabled
-                // 第一次打开预览时才去要屏幕录制权限，而不是一启动就弹窗。
-                guard windowPreviewEnabled, !hasScreenRecording else { return }
-                WindowPreviewService.requestScreenRecordingPermission()
-                syncing { hasScreenRecording = WindowPreviewService.hasScreenRecordingPermission() }
-            }
-        }
     }
 
     // MARK: - 欢迎页
@@ -236,16 +163,12 @@ final class SettingsModel: ObservableObject {
     // MARK: - 只读的权限状态
 
     @Published private(set) var hasAccessibility = TriggerMonitor.accessibilityIsTrusted()
-    @Published private(set) var hasScreenRecording = WindowPreviewService.hasScreenRecordingPermission()
 
     /// 窗口出现时重新读一遍所有值。
     ///
     /// 权限可能在设置窗口关着的时候被用户改掉，配置也可能被另一个窗口改过。
     func reload() {
         syncing {
-            summonHoldDuration = OrbitPreferences.summonHoldDuration
-            summonKey = OrbitPreferences.summonKey
-            clearSelectionKey = OrbitPreferences.clearSelectionKey
             letterShortcutsEnabled = OrbitPreferences.letterShortcutsEnabled
             numericShortcutsEnabled = OrbitPreferences.numericShortcutsEnabled
             appLanguage = OrbitPreferences.appLanguage
@@ -253,23 +176,11 @@ final class SettingsModel: ObservableObject {
             cardScale = OrbitPreferences.cardScale
             cardFinish = OrbitPreferences.cardFinish
             accentColor = OrbitPreferences.accentColor
-            ringBackdropEnabled = OrbitPreferences.ringBackdropEnabled
-            ringBackdropMode = OrbitPreferences.ringBackdropMode
-            ringBackdropColor = OrbitPreferences.ringBackdropColor
-            hideWindowlessApps = OrbitPreferences.hideWindowlessApps
-            showOrbitCard = OrbitPreferences.showOrbitCard
-            ringOrder = OrbitPreferences.ringOrder
-            previewScale = Double(OrbitPreferences.previewScale)
+            usesSystemAccentColor = OrbitPreferences.usesSystemAccentColor
             ringOpeningBehavior = OrbitPreferences.ringOpeningBehavior
             instantRingOpening = OrbitPreferences.instantRingOpening
-            windowPreviewEnabled = OrbitPreferences.windowPreviewEnabled
         }
         refreshSystemState()
-    }
-
-    /// 可以作为"取消选择键"的候选：不能跟触发键是同一个。
-    var clearSelectionChoices: [ShortcutKey] {
-        ShortcutKey.allCases.filter { $0 != summonKey }
     }
 
     private func writeThrough(_ persist: () -> Void) {

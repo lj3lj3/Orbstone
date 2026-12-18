@@ -5,6 +5,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 设置窗口。
 ///
@@ -34,8 +35,10 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func show() {
-        NSApp.activate()
+        /* 菜单栏应用没有 Dock 图标，普通 activate 不会把窗口带到别的 App 前面 */
+        NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        window?.orderFrontRegardless()
     }
 }
 
@@ -45,7 +48,12 @@ struct SettingsView: View {
     /// 两个设置入口（菜单栏的窗口和系统的「设置…」场景）共用这一份状态。各建一份
     /// 的话，一边改了另一边还拿着旧值，下次改别的项就会把它写回去。
     @ObservedObject private var model = SettingsModel.shared
-    @State private var selectedTab = SettingsTab.general
+    @State private var selectedTab = SettingsTab.charmstone
+    @State private var systemAccentColor = OrbitPreferences.systemAccentColor
+
+    private var accentColor: Color {
+        model.usesSystemAccentColor ? systemAccentColor : model.accentColor
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -61,15 +69,24 @@ struct SettingsView: View {
                 }
                 .tag(SettingsTab.shortcuts)
 
-            AppearanceSettingsPane(model: model)
+            AppearanceSettingsPane(model: model, accentColor: accentColor)
                 .tabItem {
                     Label("prefs.tab.appearance", systemImage: "paintbrush")
                 }
                 .tag(SettingsTab.appearance)
+
+            CharmstoneSettingsPane()
+                .tabItem {
+                    Label("槽位", systemImage: "square.grid.3x3")
+                }
+                .tag(SettingsTab.charmstone)
         }
-        .tint(OrbitPalette.burgundy)
+        .tint(accentColor)
         .frame(width: Self.preferredSize.width, height: Self.preferredSize.height)
         .onAppear { model.reload() }
+        .onReceive(NotificationCenter.default.publisher(for: NSColor.systemColorsDidChangeNotification)) { _ in
+            systemAccentColor = OrbitPreferences.systemAccentColor
+        }
     }
 }
 
@@ -77,6 +94,7 @@ private enum SettingsTab: Hashable {
     case general
     case shortcuts
     case appearance
+    case charmstone
 }
 
 // MARK: - General
@@ -88,6 +106,7 @@ private struct GeneralSettingsPane: View {
         Form {
             Section {
                 AccessibilityStatusRow(model: model)
+                InputMonitoringStatusRow()
             }
 
             Section {
@@ -130,88 +149,12 @@ private struct GeneralSettingsPane: View {
             }
 
             Section {
-                Picker("prefs.ring.order", selection: $model.ringOrder) {
-                    ForEach(RingOrder.allCases) { order in
-                        Text(order.localizedName).tag(order)
-                    }
-                }
-                .pickerStyle(.menu)
-
-                Toggle("prefs.ring.showOrbitCard", isOn: $model.showOrbitCard)
-                    .help(Text("prefs.ring.showOrbitCard.note"))
-            } header: {
-                Text("prefs.group.ring")
-            } footer: {
-                if model.ringOrder == .alphabetical {
-                    Text("prefs.ring.order.note")
-                }
-            }
-
-            Section {
-                Toggle("prefs.appearance.hideWindowless", isOn: $model.hideWindowlessApps)
-                    .help(Text("prefs.appearance.hideWindowless.note"))
                 Toggle("prefs.startup.launchAtLogin", isOn: $model.launchAtLogin)
                 Toggle("prefs.startup.showWelcome", isOn: $model.showWelcomeOnLaunch)
                     .help(Text("prefs.startup.showWelcome.note"))
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-/// Window previews are a presentation choice, so they live with Appearance.
-/// The permission explanation only appears when it is actionable instead of
-/// occupying permanent space in General.
-private struct WindowPreviewSettingsSection: View {
-    @ObservedObject var model: SettingsModel
-
-    private var previewScaleText: String {
-        String(
-            format: NSLocalizedString("prefs.preview.sizeValue", comment: "Percent"),
-            Int((model.previewScale * 100).rounded())
-        )
-    }
-
-    var body: some View {
-        Section {
-            Toggle("prefs.preview.enabled", isOn: $model.windowPreviewEnabled)
-                .help(Text("prefs.preview.note"))
-
-            HStack(spacing: 12) {
-                Text("prefs.preview.size")
-                    .accessibilityHidden(true)
-                Slider(value: $model.previewScale, in: OrbitPreferences.previewScaleRange, step: 0.05)
-                    // 标签和数值是旁边两段独立的文字；不并进滑块，VoiceOver 只会念出
-                    // 一个没有名字的「滑块」。
-                    .accessibilityLabel(Text("prefs.preview.size"))
-                    .accessibilityValue(Text(previewScaleText))
-                Text(previewScaleText)
-                .frame(width: 58, alignment: .trailing)
-                .monospacedDigit()
-                .accessibilityHidden(true)
-            }
-            // 预览不显示时，它有多大不是一个还活着的偏好。
-            .disabled(!model.windowPreviewEnabled)
-
-            if model.windowPreviewEnabled && !model.hasScreenRecording {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("prefs.preview.needsRecording")
-                        Button("prefs.preview.openSystemSettings") {
-                            SystemSettingsLink.screenRecording.open()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                }
-                .font(.callout)
-            }
-        } header: {
-            Text("prefs.group.preview")
-        }
     }
 }
 
@@ -242,51 +185,72 @@ private struct AccessibilityStatusRow: View {
     }
 }
 
+/// 触控板接触帧属于 Input Monitoring，权限状态直接问 IOKit；样式与辅助功能那行一致。
+private struct InputMonitoringStatusRow: View {
+    @State private var granted = TrackpadGestureMonitor.inputMonitoringGranted
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: granted
+                    ? "checkmark.circle.fill"
+                    : "exclamationmark.triangle.fill")
+                .foregroundStyle(granted ? .green : .orange)
+
+                Text(granted ? "prefs.inputMonitoring.granted" : "prefs.inputMonitoring.missing")
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                if !granted {
+                    Button("prefs.access.grant") {
+                        /* 先让 TCC 把 Orbit 列进输入监控列表，再打开对应面板给用户打勾 */
+                        TrackpadGestureMonitor.requestInputMonitoring()
+                        SystemSettingsLink.inputMonitoring.open()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+            if !granted {
+                Text("prefs.inputMonitoring.note")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.callout)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            granted = TrackpadGestureMonitor.inputMonitoringGranted
+        }
+    }
+}
+
 // MARK: - Shortcuts
 
 private struct ShortcutSettingsPane: View {
     @ObservedObject var model: SettingsModel
+    @AppStorage("charmstone.arrowKeysDisplays") private var arrowKeysDisplays = true
+    @AppStorage(CharmstoneConfig.ijklDirectionsKey, store: OrbitPreferences.store) private var ijklDirections = false
 
-    private var holdTimeText: String {
-        String(
-            format: NSLocalizedString("prefs.trigger.holdTimeValue", comment: "Milliseconds"),
-            Int(model.summonHoldDuration)
-        )
+    /// Charmstone 唤出组合的字形，来源是 CharmstoneConfig.summonFlags。
+    private var modifierGlyph: String {
+        let flags = CharmstoneConfig.summonFlags
+        var glyph = ""
+        if flags.contains(.maskCommand) { glyph += "⌘" }
+        if flags.contains(.maskAlternate) { glyph += "⌥" }
+        if flags.contains(.maskControl) { glyph += "⌃" }
+        if flags.contains(.maskShift) { glyph += "⇧" }
+        return glyph
     }
 
     var body: some View {
         Form {
             Section {
-                // `assignable` rather than `allCases`: picking "Disabled" as the
-                // trigger would leave no way to summon the ring at all.
-                Picker("prefs.trigger.key", selection: $model.summonKey) {
-                    ForEach(ShortcutKey.usableForSummon) { key in
-                        Text(key.localizedTitle).tag(key)
-                    }
-                }
-                .pickerStyle(.menu)
-
-                Picker("prefs.trigger.clearKey", selection: $model.clearSelectionKey) {
-                    ForEach(model.clearSelectionChoices) { key in
-                        Text(key.localizedTitle).tag(key)
-                    }
-                }
-                .pickerStyle(.menu)
-
-                HStack(spacing: 12) {
-                    Text("prefs.trigger.holdTime")
-                        .accessibilityHidden(true)
-                    Slider(value: $model.summonHoldDuration, in: OrbitPreferences.summonHoldRange, step: 10)
-                        .accessibilityLabel(Text("prefs.trigger.holdTime"))
-                        .accessibilityValue(Text(holdTimeText))
-                    Text(holdTimeText)
-                    .frame(width: 58, alignment: .trailing)
-                    .monospacedDigit()
-                    .accessibilityHidden(true)
-                }
-
                 Toggle("prefs.trigger.letterKeys", isOn: $model.letterShortcutsEnabled)
+                SettingsNote("prefs.trigger.letterKeys.note")
                 Toggle("prefs.trigger.numberKeys", isOn: $model.numericShortcutsEnabled)
+                SettingsNote("prefs.trigger.numberKeys.note")
 
                 Picker("prefs.ring.openingBehavior", selection: $model.ringOpeningBehavior) {
                     ForEach(RingOpeningBehavior.allCases) { behavior in
@@ -294,10 +258,10 @@ private struct ShortcutSettingsPane: View {
                     }
                 }
                 .pickerStyle(.menu)
-                .help(Text("prefs.ring.openingBehavior.note"))
+                SettingsNote("prefs.ring.openingBehavior.note")
 
                 Toggle("prefs.ring.instantOpening", isOn: $model.instantRingOpening)
-                    .help(Text("prefs.ring.instantOpening.note"))
+                SettingsNote("prefs.ring.instantOpening.note")
             } header: {
                 Text("prefs.group.trigger")
             } footer: {
@@ -316,21 +280,19 @@ private struct ShortcutSettingsPane: View {
     }
 
     private func cheatSheetEntries(model: SettingsModel) -> [CheatSheetEntry] {
+        let summonHint = arrowKeysDisplays ? "prefs.hint.holdAndArrow" : "prefs.hint.hold"
         var entries: [CheatSheetEntry] = [
-            CheatSheetEntry(systemImage: "hand.tap", text: hint("prefs.hint.hold", model.summonKey.glyph)),
+            CheatSheetEntry(systemImage: "hand.tap", text: hint(summonHint, modifierGlyph)),
             CheatSheetEntry(systemImage: "arrow.up.arrow.down", text: hint("prefs.hint.move")),
         ]
+        if ijklDirections {
+            entries.append(CheatSheetEntry(systemImage: "keyboard", text: "I ↑ · J ← · K ↓ · L →"))
+        }
         if model.letterShortcutsEnabled {
             entries.append(CheatSheetEntry(systemImage: "character", text: hint("prefs.hint.letters")))
         }
         if model.numericShortcutsEnabled {
             entries.append(CheatSheetEntry(systemImage: "number", text: hint("prefs.hint.numbers")))
-        }
-        if model.clearSelectionKey != .none {
-            entries.append(CheatSheetEntry(
-                systemImage: "shift",
-                text: hint("prefs.hint.clear", model.clearSelectionKey.glyph)
-            ))
         }
         entries.append(CheatSheetEntry(
             systemImage: "rectangle.portrait.and.arrow.right",
@@ -349,6 +311,7 @@ private struct ShortcutSettingsPane: View {
 
 private struct AppearanceSettingsPane: View {
     @ObservedObject var model: SettingsModel
+    let accentColor: Color
 
     var body: some View {
         Form {
@@ -373,51 +336,31 @@ private struct AppearanceSettingsPane: View {
                     }
                 }
                 .pickerStyle(.menu)
+                SettingsNote("prefs.appearance.cardFinish.note")
 
-                ColorPicker(
-                    "prefs.appearance.accentColor",
-                    selection: $model.accentColor,
-                    supportsOpacity: false
-                )
+                Picker("prefs.appearance.accentColor", selection: $model.usesSystemAccentColor) {
+                    Text("prefs.appearance.accentColor.system").tag(true)
+                    Text("prefs.appearance.accentColor.custom").tag(false)
+                }
+                .pickerStyle(.segmented)
+                SettingsNote("prefs.appearance.accentColor.note")
+
+                if !model.usesSystemAccentColor {
+                    ColorPicker(
+                        "prefs.appearance.accentColor.custom",
+                        selection: $model.accentColor,
+                        supportsOpacity: false
+                    )
+                }
             } header: {
                 Text("prefs.group.appearance")
             }
 
             Section {
-                Toggle("prefs.appearance.ringBackdrop", isOn: $model.ringBackdropEnabled)
-
-                Picker("prefs.appearance.ringBackdropMode", selection: $model.ringBackdropMode) {
-                    ForEach(RingBackdropMode.allCases) { mode in
-                        Text(mode.localizedName).tag(mode)
-                    }
-                }
-                .pickerStyle(.menu)
-                .disabled(!model.ringBackdropEnabled)
-
-                ColorPicker(
-                    "prefs.appearance.ringBackdropCustomColor",
-                    selection: $model.ringBackdropColor,
-                    supportsOpacity: false
-                )
-                // A colour for something that is not drawn is a dead control,
-                // not a preference worth keeping live.
-                .disabled(!model.ringBackdropEnabled || model.ringBackdropMode != .custom)
-            } header: {
-                Text("prefs.group.ringBackdrop")
-            } footer: {
-                Text("prefs.appearance.ringBackdrop.note")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-
-            WindowPreviewSettingsSection(model: model)
-
-            Section {
                 AppearancePreview(
                     cardScale: model.cardScale,
                     cardFinish: model.cardFinish,
-                    accentColor: model.accentColor,
-                    backdropColor: model.ringBackdropEnabled ? model.ringBackdropColor : nil
+                    accentColor: accentColor
                 )
             } header: {
                 Text("prefs.appearance.preview")
@@ -427,25 +370,34 @@ private struct AppearanceSettingsPane: View {
     }
 }
 
+/// 外观预览直接复用环形界面的 OrbitGlassCardView，和真实卡片共用同一套外观。
 private struct AppearancePreview: View {
     let cardScale: CardScale
     let cardFinish: OrbitPreferences.CardFinish
     let accentColor: Color
-    /// `nil` when the ring is set to show no backdrop at all.
-    let backdropColor: Color?
+
+    @Environment(\.colorScheme) private var colorScheme
+    /// 微调滑块变化时由槽位页递增，用来重建共用玻璃卡片的预览。
+    @AppStorage("charmstone.appearanceRevision") private var appearanceRevision = 0
 
     var body: some View {
         HStack(spacing: 16) {
             ZStack {
-                backdrop
-                card
+                GlassCardPreview(
+                    dimension: previewDimension,
+                    tint: previewTint,
+                    accent: NSColor(accentColor),
+                    appearanceName: cardFinish.appearanceName
+                )
+                    .frame(width: previewDimension, height: previewDimension * 1.2)
+                    .id("\(previewDimension)-\(appearanceRevision)-\(cardFinish.rawValue)")
+
+                cardAccessories
             }
-            // Sized for the band, not the card: the row has to reserve the
-            // space the backdrop takes, or it draws over the label beside it.
             .frame(width: stageSize.width, height: stageSize.height)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Orbit")
+                Text("Orbstone")
                     .font(.headline)
                 Text("\(cardScale.localizedName) · \(cardFinish.localizedName)")
                     .font(.callout)
@@ -458,119 +410,65 @@ private struct AppearancePreview: View {
         .padding(.vertical, 6)
     }
 
-    /// 真实轨道上、正好托着一张卡片的那一小段。
-    ///
-    /// The ring's own band is far too large to show whole here — the C only
-    /// reads once the stage is about four cards tall, which no settings row
-    /// can afford. Drawing the stretch behind a single card through the very
-    /// same view is the part that matters: the glass, the wash and the rim are
-    /// then the ring's by construction rather than by a copied number.
-    @ViewBuilder
-    private var backdrop: some View {
-        if let backdropColor {
-            OrbitRingBackdrop(
-                radius: trackRadius,
-                thickness: trackThickness,
-                arc: (-.pi / 2 - trackHalfSweep)...(-.pi / 2 + trackHalfSweep),
-                tint: backdropColor
-            )
-            // 弧顶在圆心正上方 `trackRadius` 处，所以把圆心压到卡片下面那么远，
-            // 弧顶就正好落在卡片身上。
-            .offset(y: trackRadius)
+    /// 图标与名称留在正向屏幕空间，和环上 SwiftUI 图标层一致：卡片倾斜、图标不跟随。
+    private var cardAccessories: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: previewIcon, height: previewIcon)
+            Spacer(minLength: 0)
+            Text("Orbstone")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(OrbitPalette.accent(on: colorScheme))
+                .lineLimit(1)
         }
-    }
-
-    /// Flat enough that the row shows a piece of track rather than a wedge,
-    /// curved enough that it is the same shape as the real thing.
-    private var trackRadius: CGFloat {
-        previewDimension * 3
-    }
-
-    /// 跟真实轨道同一条规则：一张卡片那么宽。
-    ///
-    /// 弧顶朝上，所以这里的「径向」是竖直方向 — 也就是这张不旋转的预览卡片的长边
-    /// 方向，正如环上那些卡片的长边指向中心。The card standing a little proud of
-    /// the band top and bottom is the real ring's proportion, not a mistake.
-    private var trackThickness: CGFloat {
-        previewDimension * 0.88
-    }
-
-    /// Runs a little past the card at both ends, the way the real band runs
-    /// past the first and last app.
-    private var trackHalfSweep: Double {
-        Double(20 / trackRadius)
-    }
-
-    private var card: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: OrbitRadius.card(previewDimension), style: .continuous)
-                .fill(cardFinish.face())
-                .overlay {
-                    RoundedRectangle(cornerRadius: OrbitRadius.card(previewDimension), style: .continuous)
-                        .strokeBorder(cardBorder, lineWidth: 1)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: OrbitRadius.card(previewDimension), style: .continuous)
-                        .strokeBorder(accentColor.opacity(0.9), lineWidth: 1.5)
-                }
-
-            VStack(spacing: 6) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: previewDimension * 0.47, height: previewDimension * 0.47)
-                Text("Orbit")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-            }
-            .foregroundStyle(cardForeground)
-        }
+        .padding(.top, previewDimension * 0.16)
+        .padding(.bottom, previewDimension * 0.1)
         .frame(width: previewDimension, height: previewDimension * 1.2)
-        // Only the card casts one. Shadowing the stack would smear the disc's
-        // soft edge into a hard one.
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
     }
 
-    /// Room for whichever is larger, the card or the piece of band behind it.
-    /// With the backdrop switched off there is no band to reserve space for.
+    /// 预览也走图标取色，底色才和真实卡片同源。
+    private var previewTint: NSColor {
+        let record = AppRecord(
+            id: Bundle.main.bundleIdentifier ?? "app.orbstone.local",
+            name: "Orbstone",
+            icon: NSApp.applicationIconImage,
+            bundleURL: Bundle.main.bundleURL,
+            processIdentifier: getpid()
+        )
+        return OrbitIconPalette.tint(for: record)
+    }
+
+    private var previewRatio: CGFloat { 0.55 }
+    private var previewDimension: CGFloat { cardScale.dimension * previewRatio }
+    private var previewIcon: CGFloat { cardScale.iconDimension * previewRatio }
+
+    /// 留出倾斜之后的外接矩形，卡片不会被裁掉。
     private var stageSize: CGSize {
-        let card = CGSize(
-            width: previewDimension + 16,
-            height: previewDimension * 1.2 + 16
-        )
-        guard backdropColor != nil else { return card }
-        let bandLength = trackThickness + 2 * trackRadius * CGFloat(sin(trackHalfSweep))
-        return CGSize(
-            width: max(card.width, bandLength + 8),
-            height: max(card.height, trackThickness + 8)
-        )
+        CGSize(width: previewDimension * 1.9, height: previewDimension * 1.7)
+    }
+}
+
+/// 把同一张玻璃卡片放进 SwiftUI 设置页，选中态与对角倾角都能看到。
+private struct GlassCardPreview: NSViewRepresentable {
+    let dimension: CGFloat
+    let tint: NSColor
+    let accent: NSColor
+    let appearanceName: NSAppearance.Name?
+
+    func makeNSView(context: Context) -> OrbitGlassCardView {
+        let frame = NSRect(x: 0, y: 0, width: dimension, height: dimension * 1.2)
+        let view = OrbitGlassCardView(frame: frame, tint: tint, accent: accent)
+        view.setSelected(true)
+        view.pinAngle(-.pi / 4)
+        return view
     }
 
-    /// Keep the preview proportional to a real ring card while making the
-    /// four size choices visibly different in a compact settings row.
-    private var previewDimension: CGFloat {
-        cardScale.dimension * 0.55
-    }
-
-    private var cardBorder: Color {
-        switch cardFinish {
-        case .white:
-            .black.opacity(0.06)
-        case .black:
-            .white.opacity(0.12)
-        case .system:
-            .white.opacity(0.2)
-        }
-    }
-
-    private var cardForeground: Color {
-        switch cardFinish {
-        case .black:
-            .white
-        case .white:
-            .black.opacity(0.82)
-        case .system:
-            .primary
-        }
+    func updateNSView(_ nsView: OrbitGlassCardView, context: Context) {
+        nsView.appearance = appearanceName.flatMap(NSAppearance.init(named:))
+        nsView.setAccent(accent)
     }
 }
 
@@ -596,5 +494,288 @@ private struct SettingsHintRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.callout)
+    }
+}
+
+// MARK: - Charmstone 配置
+
+/// 设置项下方的备注，统一为次级色的 caption，避免每项重复排版代码。
+private struct SettingsNote: View {
+    let text: Text
+
+    init(_ key: LocalizedStringKey) { text = Text(key) }
+    init(verbatim: String) { text = Text(verbatim: verbatim) }
+
+    var body: some View {
+        text
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 数值微调滑块：标题、当前值、滑块与备注依次排布。
+private struct TuningSlider: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    var unit: String = ""
+    var note: String = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(value, specifier: "%.2f")\(unit)")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Slider(value: $value, in: range, step: step)
+            if !note.isEmpty { SettingsNote(verbatim: note) }
+        }
+    }
+}
+
+/// 只保留实际接入运行逻辑的配置项。
+private struct CharmstoneSettingsPane: View {
+    @AppStorage("charmstone.slotCount") private var slotCount = 8
+    @AppStorage("charmstone.modifier.command") private var command = true
+    @AppStorage("charmstone.modifier.option") private var option = true
+    @AppStorage("charmstone.modifier.control") private var control = true
+    @AppStorage("charmstone.modifier.shift") private var shift = true
+    @AppStorage("charmstone.arrowKeysDisplays") private var arrowKeysDisplays = true
+    @AppStorage(CharmstoneConfig.ijklDirectionsKey, store: OrbitPreferences.store) private var ijklDirections = false
+    @AppStorage("charmstone.trackpadGesture") private var trackpadGesture = true
+    @AppStorage("charmstone.restToOneTouches") private var restToOneTouches = 4
+    @AppStorage("charmstone.hover") private var hover = true
+    @AppStorage("charmstone.bringAllWindowsFront") private var bringAllWindowsFront = true
+    @AppStorage("charmstone.cardTintSaturation") private var cardTintSaturation = 0.45
+    @AppStorage("charmstone.cardTintSaturationCap") private var cardTintSaturationCap = 0.36
+    @AppStorage("charmstone.cardTintBrightness") private var cardTintBrightness = 0.84
+    @AppStorage("charmstone.cardTintBrightnessCap") private var cardTintBrightnessCap = 0.72
+    @AppStorage("charmstone.cardInnerWhiteBlend") private var cardInnerWhiteBlend = 0.10
+    @AppStorage("charmstone.cardInnerAlpha") private var cardInnerAlpha = 0.76
+    @AppStorage("charmstone.cardMidAlpha") private var cardMidAlpha = 0.38
+    @AppStorage("charmstone.cardGradientMidpoint") private var cardGradientMidpoint = 0.42
+    @AppStorage("charmstone.cardGradientEnd") private var cardGradientEnd = 1.0
+    @AppStorage("charmstone.cardHighlightAlpha") private var cardHighlightAlpha = 0.12
+    @AppStorage("charmstone.cardHighlightEnd") private var cardHighlightEnd = 0.26
+    @AppStorage("charmstone.restDwell") private var restDwell = 0.15
+    @AppStorage("charmstone.radialEdgePadding") private var radialEdgePadding = 8.0
+    @AppStorage("charmstone.appearanceRevision") private var appearanceRevision = 0
+    @State private var ring: CharmstoneRing = .near
+    @State private var refresh = 0
+
+    /// 卡片外观的所有旋钮合成一个可比较的值，任一变化就重建外观预览。
+    private var appearanceSignature: [Double] {
+        [
+            cardTintSaturation, cardTintSaturationCap, cardTintBrightness, cardTintBrightnessCap,
+            cardInnerWhiteBlend, cardInnerAlpha, cardMidAlpha, cardGradientMidpoint,
+            cardGradientEnd, cardHighlightAlpha, cardHighlightEnd,
+        ]
+    }
+
+    var body: some View {
+        Form {
+            Section("圆环等分数（四的倍数，横竖向保持卡片居中）") {
+                Picker("等分数", selection: $slotCount) {
+                    ForEach([4, 8, 12, 16, 20, 24, 28, 32], id: \.self) { count in
+                        Text("\(count)").tag(count)
+                    }
+                }
+                Text("当前 \(slotCount) 等分，每个象限 \(slotCount / 4) 张卡片")
+                    .font(.caption)
+            }
+
+            Section("环形配置框（选择 App 或文件夹）") {
+                Picker("环", selection: $ring) {
+                    Text("近环").tag(CharmstoneRing.near)
+                    Text("远环").tag(CharmstoneRing.far)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                CharmstoneRingEditor(ring: ring, refresh: $refresh)
+            }
+
+            Section("唤出修饰键组合") {
+                Toggle("⌘ Command", isOn: $command)
+                Toggle("⌥ Option", isOn: $option)
+                Toggle("⌃ Control", isOn: $control)
+                Toggle("⇧ Shift", isOn: $shift)
+                Toggle("修饰键 + 方向键唤出", isOn: $arrowKeysDisplays)
+                Toggle("prefs.trigger.ijklDirections", isOn: $ijklDirections)
+                SettingsNote("prefs.trigger.ijklDirections.note")
+            }
+
+            Section("触控板触发手势（Rest-to-One）") {
+                Toggle("多指静止后收成单指时唤出", isOn: $trackpadGesture)
+                Picker("静止手指数", selection: $restToOneTouches) {
+                    ForEach([2, 3, 4, 5], id: \.self) { count in
+                        Text("\(count) 指").tag(count)
+                    }
+                }
+                .disabled(!trackpadGesture)
+                InputMonitoringStatusRow()
+                Text("静放多指后只留一指唤出圆环。把光标移出卡片外侧切到远环，移回圆环内侧切回近环。抬起最后一指确认所选应用。")
+                    .font(.caption)
+            }
+            .onChange(of: trackpadGesture) { _, _ in TrackpadGestureMonitor.shared.restart() }
+            .onChange(of: restToOneTouches) { _, _ in TrackpadGestureMonitor.shared.restart() }
+            .onChange(of: restDwell) { _, _ in TrackpadGestureMonitor.shared.restart() }
+
+            Section("手势与交互微调") {
+                TuningSlider(title: "静止时长", value: $restDwell, range: 0.05...0.50, step: 0.01, unit: " 秒",
+                             note: "多指静止至少这么久才允许收成单指唤出，避免放指瞬间误触。")
+                TuningSlider(title: "径向边界余量", value: $radialEdgePadding, range: 0...30, step: 2, unit: " pt",
+                             note: "内外边界相对卡片边缘的外扩量，决定手指滑多远才切远环或切回近环。")
+                Text("静止时长与径向边界余量在下一次唤出时生效。")
+                    .font(.caption)
+            }
+
+            Section("卡片颜色与渐变") {
+                TuningSlider(title: "饱和度系数", value: $cardTintSaturation, range: 0.15...0.80, step: 0.05,
+                             note: "图标取色后乘的饱和度系数，越大颜色越浓。")
+                TuningSlider(title: "饱和度上限", value: $cardTintSaturationCap, range: 0.15...0.70, step: 0.05,
+                             note: "压住高饱和图标的亮色底板，避免过艳。")
+                TuningSlider(title: "亮度系数", value: $cardTintBrightness, range: 0.50...1.20, step: 0.04,
+                             note: "图标取色的亮度系数，影响底色明暗。")
+                TuningSlider(title: "亮度上限", value: $cardTintBrightnessCap, range: 0.40...0.95, step: 0.05,
+                             note: "底色亮度上限，保持卡片柔和。")
+                TuningSlider(title: "内缘混白", value: $cardInnerWhiteBlend, range: 0...0.40, step: 0.02,
+                             note: "靠圆心一侧掺白比例，越小颜色越浓。")
+                TuningSlider(title: "内缘不透明度", value: $cardInnerAlpha, range: 0.20...1.0, step: 0.04,
+                             note: "靠圆心一侧的着色浓度。")
+                TuningSlider(title: "中段不透明度", value: $cardMidAlpha, range: 0...0.80, step: 0.04,
+                             note: "渐变中点的着色浓度，决定过渡快慢。")
+                TuningSlider(title: "渐变中点", value: $cardGradientMidpoint, range: 0.10...0.90, step: 0.02,
+                             note: "色标中间位置（卡片高度比例），影响渐隐节奏。")
+                TuningSlider(title: "渐变终点", value: $cardGradientEnd, range: 0.50...1.0, step: 0.02,
+                             note: "完全透明的位置，1.0 为卡片外缘，也是范围上限。")
+                TuningSlider(title: "柔光强度", value: $cardHighlightAlpha, range: 0...0.40, step: 0.02,
+                             note: "内缘白色柔光的不透明度。")
+                TuningSlider(title: "柔光范围", value: $cardHighlightEnd, range: 0.05...0.60, step: 0.02,
+                             note: "柔光淡出的位置（卡片高度比例）。")
+                Text("颜色取图标主色，从靠圆心的内缘向外渐隐。外观预览会随滑块刷新，圆环在下一次唤出时使用新值。")
+                    .font(.caption)
+            }
+            .onChange(of: appearanceSignature) { _, _ in appearanceRevision += 1 }
+
+            Section("行为") {
+                Toggle("鼠标所在扇区高亮", isOn: $hover)
+                SettingsNote(verbatim: "光标落在整屏任一扇区就高亮对应卡片，卡片内外的空白也有效。")
+                Toggle("激活时置前所有窗口", isOn: $bringAllWindowsFront)
+                SettingsNote(verbatim: "确认时抬起目标应用的全部窗口；关闭时只带出主窗口和键窗口。")
+            }
+
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// 模拟 Charmstone 的环形配置框，槽位按圆环角度摆放而不是列表。
+private struct CharmstoneRingEditor: View {
+    let ring: CharmstoneRing
+    @Binding var refresh: Int
+    @State private var targets: [CharmstoneSlotTarget?] = []
+
+    private var slots: [CharmstoneSlot] { CharmstoneConfig.slots }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            let radius = side * 0.36
+            let hub = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            ZStack {
+                Circle()
+                    .stroke(OrbitPalette.burgundy.opacity(0.25), lineWidth: 1)
+                    .frame(width: radius * 2, height: radius * 2)
+                ForEach(slots) { slot in
+                    let point = CGPoint(
+                        x: hub.x + cos(slot.angle) * radius,
+                        y: hub.y + sin(slot.angle) * radius
+                    )
+                    CharmstoneRingSlot(
+                        slot: slot,
+                        ring: ring,
+                        target: targets.indices.contains(slot.index) ? targets[slot.index] : nil,
+                        refresh: $refresh
+                    )
+                        .position(point)
+                }
+            }
+        }
+        .frame(height: 340)
+        .onAppear(perform: reload)
+        .onChange(of: ring) { _, _ in reload() }
+        .onChange(of: refresh) { _, _ in reload() }
+    }
+
+    private func reload() {
+        targets = slots.map { CharmstoneConfig.target(slot: $0.index, ring: ring) }
+    }
+}
+
+/// 环形配置框里的单个槽位按钮。
+private struct CharmstoneRingSlot: View {
+    let slot: CharmstoneSlot
+    let ring: CharmstoneRing
+    let target: CharmstoneSlotTarget?
+    @Binding var refresh: Int
+
+    var body: some View {
+        Button {
+            if let chosen = CharmstoneConfig.chooseTarget() {
+                setTarget(chosen)
+            }
+        } label: {
+            Group {
+                if let target {
+                    Image(nsImage: CharmstoneConfig.icon(for: target))
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                } else {
+                    Image(systemName: "plus")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 30, height: 30)
+            .frame(width: 58, height: 58)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(target.map { Text(verbatim: $0.location) } ?? Text("prefs.slot.empty"))
+        .overlay(alignment: .topTrailing) {
+            if target != nil {
+                Button {
+                    setTarget(nil)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Text("prefs.slot.clear"))
+                .accessibilityLabel(Text("prefs.slot.clear"))
+            }
+        }
+        // Finder 中的 App 或文件夹可直接拖到槽位上。
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            guard let provider = providers.first else { return false }
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, let chosen = CharmstoneSlotTarget(url: url) else { return }
+                DispatchQueue.main.async {
+                    setTarget(chosen)
+                }
+            }
+            return true
+        }
+    }
+
+    private func setTarget(_ target: CharmstoneSlotTarget?) {
+        CharmstoneConfig.setTarget(target, slot: slot.index, ring: ring)
+        refresh += 1
     }
 }

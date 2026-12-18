@@ -23,7 +23,6 @@ struct OrbitAppCard: View {
     let isVanishing: Bool
     let dragOffset: CGSize
     let onSelect: () -> Void
-    let onHoverSelect: () -> Void
     let onDragChanged: (CGSize) -> Void
     let onDragEnded: () -> Void
 
@@ -33,69 +32,13 @@ struct OrbitAppCard: View {
 
     @State private var scatterProgress = 0.0
 
-    private var isDark: Bool { colorScheme == .dark }
-
-    /// Three quiet tiers are enough for the eye to read the fan as a deck.
-    /// Selected and dragged states intentionally override these values below.
-    private var depth: DepthTier {
-        guard depthCount > 1 else { return .front }
-        let progress = Double(depthIndex) / Double(depthCount - 1)
-        switch progress {
-        case ..<0.34: return .back
-        case ..<0.67: return .middle
-        default: return .front
-        }
-    }
-
-    /// 卡片跟着扇面转，把底边 —— 也就是那行字 —— 对着中心。
-    ///
-    /// `angle + .pi / 2` is the full turn that points every card's bottom edge
-    /// at the hub. The fraction stays plumbed through
-    /// `OrbitPreferences.cardRotationFollow` rather than being folded back into
-    /// the constant, because everything downstream — the lit edge, the rim
-    /// gradient — is written against whatever it is set to; hardcoding the turn
-    /// here would silently break them if it is ever dialled back again.
-    private var cardRotation: Angle {
-        .radians(rotationRadians)
-    }
-
-    private var rotationRadians: Double {
-        (angle + .pi / 2) * OrbitPreferences.cardRotationFollow
-    }
-
-    /// 中心在卡片自己坐标系里的方向。
-    ///
-    /// The hub sits at `angle + .pi` from the card in screen space; the card is
-    /// then rotated, so what the card itself has to be lit from is that
-    /// direction minus its own rotation. Working it out rather than fixing the
-    /// light to the bottom edge is what lets the highlight stay pointed at the
-    /// hub at any `cardRotationFollow`, including zero.
-    private var hubDirection: Double {
-        angle + .pi - rotationRadians
-    }
-
-    /// 靠中心的那条边，在 `UnitPoint` 里的位置。
-    private var hubSide: UnitPoint {
-        UnitPoint(x: 0.5 + 0.5 * cos(hubDirection), y: 0.5 + 0.5 * sin(hubDirection))
-    }
-
-    private var farSide: UnitPoint {
-        UnitPoint(x: 0.5 - 0.5 * cos(hubDirection), y: 0.5 - 0.5 * sin(hubDirection))
-    }
-
-    /// 选中的卡片被中心拉近一点 —— 屏幕坐标，所以不跟着卡片一起转。
-    private var gravityOffset: CGSize {
-        guard isSelected, !isDragging else { return .zero }
-        let pull = OrbitPreferences.selectionGravityPull
-        return CGSize(width: cos(angle + .pi) * pull, height: sin(angle + .pi) * pull)
-    }
-
     private var shortcutHint: String {
         var hints: [String] = []
         if OrbitPreferences.numericShortcutsEnabled, cardNumber <= 9 {
             hints.append(String(cardNumber))
         }
-        if OrbitPreferences.letterShortcutsEnabled, let letter = app.letterShortcut {
+        if OrbitPreferences.letterShortcutsEnabled, let letter = app.letterShortcut,
+           !CharmstoneConfig.ijklDirectionsEnabled || !"IJKL".contains(letter) {
             hints.append(String(letter).lowercased())
         }
         return hints.joined(separator: " · ")
@@ -115,12 +58,22 @@ struct OrbitAppCard: View {
     }
 
     var body: some View {
+        if app.isEmptySlot {
+            let size = OrbitPreferences.cardScale
+            Color.clear
+                .frame(width: size.dimension, height: size.height)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            occupiedCard
+        }
+    }
+
+    private var occupiedCard: some View {
         let size = OrbitPreferences.cardScale
         let dimension = size.dimension
         let cornerRadius = OrbitRadius.card(dimension)
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             Spacer(minLength: 0)
 
             Image(nsImage: app.icon)
@@ -143,53 +96,9 @@ struct OrbitAppCard: View {
         .padding(.bottom, dimension * 0.1)
         .frame(width: dimension, height: size.height)
         .background(cardBackground(cornerRadius: cornerRadius))
-        // 光是从中心来的：靠中心那一侧亮，远端沉下去。这是整个环里唯一一处
-        // 说明「哪儿有光源」的地方，也是卡片不再像贴纸的原因。
-        .overlay {
-            LinearGradient(
-                colors: [
-                    OrbitPalette.starCore.opacity(lightStrength),
-                    .clear
-                ],
-                startPoint: hubSide,
-                endPoint: farSide
-            )
-            .clipShape(shape)
-            .blendMode(.plusLighter)
-            .allowsHitTesting(false)
-        }
-        // Selection reads through lift, scale and the pull toward the hub; the
-        // rim is here so it stays legible without relying on colour alone.
-        .overlay(
-            shape.stroke(
-                LinearGradient(
-                    colors: rimColors,
-                    startPoint: hubSide,
-                    endPoint: farSide
-                ),
-                lineWidth: isSelected ? 1.5 : 1
-            )
-        )
-        // 两层投影：一层贴身的接触影给重量，一层散开的环境影给高度。
-        //
-        // 一层做不到。A single soft shadow that is dark enough to weigh the card
-        // down turns into a bruise, and one light enough to stay clean leaves a
-        // white card floating on the pale ground with nothing holding it — which
-        // is exactly what the last pass shipped. Splitting the job is how real
-        // shadows work and it is the cheapest way to get both.
-        // 暗底上投影是白费的 —— 黑影落在暗地上什么也看不出来，还会把叠着的
-        // 卡片之间糊得更平。那一档的分离交给边框。
-        .shadow(color: isDark ? .clear : contactShadow, radius: isSelected ? 4 : 3, y: 2)
-        .shadow(
-            color: isDragging ? OrbitPalette.burgundy.opacity(0.24) : .black.opacity(isSelected ? 0.16 : depth.ambientShadowOpacity),
-            radius: isSelected ? 22 : depth.ambientShadowRadius,
-            y: isSelected ? 11 : depth.ambientShadowY
-        )
-        .scaleEffect(isSelected ? 1.1 : depth.scale)
-        .rotationEffect(cardRotation)
-        .offset(gravityOffset)
+        /* 卡片形状与颜色高亮由 AppKit 玻璃层负责，SwiftUI 不再画描边、渐变与投影 */
         .offset(dragOffset)
-        .opacity(isVanishing ? 0.35 : (isSelected || isDragging ? 1 : depth.opacity))
+        .opacity(isVanishing ? 0.35 : 1)
         // Particles are drawn in unrotated screen space, so aim them straight
         // at the ring center rather than at the card's own bottom edge.
         .cardScatter(progress: scatterProgress, towards: angle + .pi, fragments: !reduceMotion)
@@ -200,11 +109,6 @@ struct OrbitAppCard: View {
                 .onChanged { value in onDragChanged(value.translation) }
                 .onEnded { _ in onDragEnded() }
         )
-        .onHover { isHovering in
-            if isHovering && !isDragging {
-                onHoverSelect()
-            }
-        }
         .onChange(of: isVanishing) { _, newValue in
             if newValue {
                 // 减弱动态效果时只淡出，不碎开。
@@ -228,45 +132,10 @@ struct OrbitAppCard: View {
     }
 
     private func cardBackground(cornerRadius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(OrbitPreferences.cardFinish.face(isLifted: isDragging))
+        Color.clear
     }
 
-    private var lightStrength: Double {
-        let base = OrbitPreferences.cardFinish.lightStrength
-        return isSelected ? base * 1.5 : base
-    }
 
-    /// 贴着卡片底边那一道接触影。
-    private var contactShadow: Color {
-        .black.opacity(isSelected ? 0.16 : depth.contactShadowOpacity)
-    }
-
-    /// 边框也跟着光走：向着中心的那条边接住高光，背光的一边收在主色的发丝线上。
-    ///
-    /// 未选中那根线用 Welcome 的 0.18。It is the weight the onboarding
-    /// illustration outlines everything with, and it is what keeps a white card
-    /// on a warm white ground from having to rely on its shadow alone.
-    ///
-    /// 暗底上换成白线，而且要比浅色那根更实。
-    ///
-    /// An accent hairline at 0.18 is invisible against a dark ground, so the
-    /// shadow side has to swap material rather than just get louder. It also has
-    /// to do more work there: **a shadow cast onto a dark ground is not visible
-    /// at all**, so on the dark theme the rim is the *only* thing separating one
-    /// black card from the black card overlapping it — and the fan's lower arm
-    /// is where three or four of them stack. In light the shadow carries that
-    /// job and the rim can stay a whisper.
-    private var rimColors: [Color] {
-        let far: Color = if isSelected {
-            OrbitPalette.accent(on: colorScheme).opacity(0.85)
-        } else if isDark {
-            .white.opacity(0.26)
-        } else {
-            OrbitPalette.burgundy.opacity(0.18)
-        }
-        return [.white.opacity(isSelected ? 0.9 : 0.75), far]
-    }
 }
 
 /// 卡片只在它自己的输入变了时才重画。

@@ -12,39 +12,23 @@ import AppKit
 import SwiftUI
 
 extension OrbitPreferences {
-    // Geometry is driven by one rule: neighbouring cards always overlap by the
-    // same amount, like a spread deck. Cards are placed a fixed arc length
-    // apart, so the radius grows with the number of cards instead of the fan
-    // getting denser.
-
-    /// Widest the fan is allowed to open (270°), leaving a gap on the left.
-    static let ringMaximumSpan = 1.5 * Double.pi
-    /// Angle between two neighbouring cards when there is room for it (40°).
-    /// At this step a typical set of apps closes into a C rather than a
-    /// shallow arc, and the rotation difference alone makes the corners
-    /// overlap the way a spread deck does.
-    static let ringPreferredStep = Double.pi * 40 / 180
-    /// A small fan should read as a compact cluster rather than a sparse arc.
-    /// This only applies to the four-card case and below; a fuller ring keeps
-    /// the normal 40° rhythm.
-    static let compactRingStep = Double.pi * 36 / 180
-
+    /// 固定八方向组成完整圆环，四正方向都落在卡片中心。
     static func ringStep(cardCount: Int) -> Double {
-        guard cardCount > 1 else { return ringPreferredStep }
-        let preferred = cardCount <= 4 ? compactRingStep : ringPreferredStep
-        return min(preferred, ringMaximumSpan / Double(cardCount - 1))
+        guard cardCount > 1 else { return 2 * Double.pi }
+        return 2 * Double.pi / Double(cardCount)
     }
 
     /// Distance from the ring center to the center of a card. Sized so the arc
     /// between two cards stays shorter than a card is wide.
+    /// 相邻卡片的弦长略大于卡宽，圆环上八张卡片互不重叠。
     static func ringRadius(cardCount: Int) -> CGFloat {
-        let spacing = cardScale.dimension * 0.86
-        let byOverlap = spacing / CGFloat(ringStep(cardCount: cardCount))
-        let compactScale: CGFloat = cardCount <= 4 ? 0.78 : 1
-        // Keep the center clear even in compact mode: the card's inner edge
-        // gets real breathing room beyond the hub rather than crowding it.
         let minimum = centerFootprintRadius + cardScale.height * 0.5 + centerClearance
-        return max(minimum, byOverlap * compactScale)
+        guard cardCount > 1 else { return minimum }
+        let step = ringStep(cardCount: cardCount)
+        let chord = cardScale.dimension * 1.08
+        let screenHeight = NSScreen.main?.visibleFrame.height ?? 900
+        let limit = (screenHeight - 180) / 2 - cardScale.height * 0.5
+        return min(max(minimum, chord / (2 * sin(step / 2))), max(minimum, limit))
     }
 
     /// 中心那颗圆点看得见的半径。
@@ -163,7 +147,9 @@ extension OrbitPreferences {
         return Double(index) * min(deployStaggerStep, deployStaggerTotal / Double(count - 1))
     }
 
-    static let deployCardSpring = Animation.spring(response: 0.24, dampingFraction: 0.86)
+    /// 常规展开单卡的时长，SwiftUI spring 与 AppKit 玻璃层共用。
+    static let deployCardResponse: TimeInterval = 0.24
+    static let deployCardSpring = Animation.spring(response: deployCardResponse, dampingFraction: 0.86)
     static let deployTrailSpring = Animation.spring(response: 0.26, dampingFraction: 0.86)
     static let deployHubSpring = Animation.spring(response: 0.2, dampingFraction: 0.86)
     static let deployBackdropFade = Animation.easeOut(duration: 0.18)
@@ -171,6 +157,21 @@ extension OrbitPreferences {
     static let deployPanelFade = Animation.easeOut(duration: 0.16)
     /// 预览面板比卡片晚一拍出现：先看见环，再看见窗口。
     static let deployPanelDelay: TimeInterval = 0.04
+
+    /// 近远环换批：单张卡淡入/淡出的时长，两段共用同一曲线，收起就是展开的反向。
+    static let ringSwapCardDuration: TimeInterval = 0.12
+    /// 换批专用错开，比常规展开更紧，避免整环出现空档。
+    static let ringSwapStaggerTotal: TimeInterval = 0.04
+    static let ringSwapStaggerStep: TimeInterval = 0.006
+    static func ringSwapDelay(forCard index: Int, of count: Int) -> TimeInterval {
+        guard count > 1 else { return 0 }
+        return Double(index) * min(ringSwapStaggerStep, ringSwapStaggerTotal / Double(count - 1))
+    }
+
+    /// 换数据的时刻：旧批尚未走完就启动新批，两段重叠成一个连续动作。
+    static var ringSwapPhase: TimeInterval { ringSwapCardDuration + ringSwapStaggerTotal * 0.5 }
+    /// 整个换批落定的时刻，用于解除方向键的等待。
+    static var ringSwapSettle: TimeInterval { ringSwapPhase + ringSwapCardDuration + ringSwapStaggerTotal }
 
     /// 选中的卡片被中心"引力"拉近多少。
     ///
@@ -321,7 +322,7 @@ extension OrbitPreferences {
     /// 正确切换当成失败，紧接着再切一次，用户看到的是画面跳两下。
     static let switchVerificationTimeout: TimeInterval = 0.9
 
-    static let maxVisibleApps = 12
+    static let maxVisibleApps = 32
     static let dispersionParticleCount = 72
     static let dispersionDuration: TimeInterval = 0.55
     static let quitGracePeriod: TimeInterval = 0.45

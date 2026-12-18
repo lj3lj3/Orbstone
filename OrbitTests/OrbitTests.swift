@@ -6,6 +6,7 @@
 
 import Testing
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 @testable import Orbit
@@ -451,8 +452,9 @@ struct OrbitTests {
 
         #expect(abs(withoutPreview.angle(for: 0) + .pi / 2) < 0.000_001)
         #expect(abs(withPreview.angle(for: 0) + .pi / 2) < 0.000_001)
-        #expect(withoutPreview.angle(for: 1) < withoutPreview.angle(for: 0))
-        #expect(withPreview.angle(for: 1) < withPreview.angle(for: 0))
+        /* 固定八方向圆环按顺时针八等分，第二张卡片落在第一张之后 */
+        #expect(withoutPreview.angle(for: 1) > withoutPreview.angle(for: 0))
+        #expect(withPreview.angle(for: 1) > withPreview.angle(for: 0))
     }
 
     @Test func eitherArrowEntersANeutralRingAtThePreviousApp() {
@@ -492,7 +494,7 @@ struct OrbitTests {
         }
     }
 
-    @Test func currentAppWindowTargetCanConfirmBeforePreviewCaptureFinishes() {
+    @Test func aCardActivatesItsAppWithoutPickingAWindow() {
         let current = listed("com.current", "Current", processIdentifier: 42)
         let target = WindowTarget(
             id: 200,
@@ -506,15 +508,15 @@ struct OrbitTests {
             recentCurrentAppWindowIDs: [100, 200],
             preferredCurrentAppWindow: target
         )
-        var activatedWindow: WindowTarget?
-        model.onActivate = { _, window in activatedWindow = window }
+        var activatedApp: AppRecord?
+        model.onActivate = { activatedApp = $0 }
 
         #expect(model.selectedID == nil)
         #expect(model.centerMode == .cancel)
         model.moveSelection(step: 1)
         model.triggerReleased()
 
-        #expect(activatedWindow == target)
+        #expect(activatedApp?.id == current.id)
     }
 
     /// 松手往往赶在缩略图截完之前，而「切到哪扇窗」根本不需要缩略图 —— 窗口号、
@@ -593,7 +595,7 @@ struct OrbitTests {
         )
         var activated = false
         var cancels = 0
-        model.onActivate = { _, _ in activated = true }
+        model.onActivate = { _ in activated = true }
         model.onCancel = { cancels += 1 }
 
         model.beginCollapse()
@@ -615,7 +617,7 @@ struct OrbitTests {
         let model = OrbitRingViewModel(apps: [alpha, listed("com.b", "Beta")], showsPreview: false)
         var activated = false
         var didCancel = false
-        model.onActivate = { _, _ in activated = true }
+        model.onActivate = { _ in activated = true }
         model.onCancel = { didCancel = true }
 
         model.beginAppDrag(alpha)
@@ -800,7 +802,7 @@ struct OrbitTests {
     @Test func theHubDoesNotSwitchAppsWhileADropIsCompleting() async throws {
         let model = OrbitRingViewModel(apps: [listed("com.a", "Alpha")])
         var activated: AppRecord?
-        model.onActivate = { app, _ in activated = app }
+        model.onActivate = { activated = $0 }
         model.select(model.apps[0])
 
         _ = model.handleFileDrop([])
@@ -870,6 +872,30 @@ struct OrbitTests {
         #expect(abs(red(OrbitPreferences.accentColor)) < 0.01)
     }
 
+    @Test func systemAccentKeepsTheSavedCustomColor() {
+        let store = OrbitPreferences.store
+        let previousColor = store.object(forKey: "accentColor")
+        let previousMode = store.object(forKey: "usesSystemAccentColor")
+        defer {
+            store.set(previousColor, forKey: "accentColor")
+            store.set(previousMode, forKey: "usesSystemAccentColor")
+        }
+        store.removeObject(forKey: "usesSystemAccentColor")
+        #expect(!OrbitPreferences.usesSystemAccentColor)
+
+        OrbitPreferences.accentColor = Color(red: 0.8, green: 0.15, blue: 0.3)
+        let custom = OrbitPreferences.accentColor
+        let saved = store.data(forKey: "accentColor")
+        #expect(OrbitPalette.burgundy == custom)
+
+        OrbitPreferences.usesSystemAccentColor = true
+        #expect(OrbitPalette.burgundy == OrbitPreferences.systemAccentColor)
+        #expect(store.data(forKey: "accentColor") == saved)
+
+        OrbitPreferences.usesSystemAccentColor = false
+        #expect(OrbitPalette.burgundy == custom)
+    }
+
     /// 卡片比较时不看回调：回调每次重画都是新建的，只要卡片自己的输入没变，
     /// SwiftUI 就该跳过它。
     @Test func cardsCompareByTheirInputsNotTheirCallbacks() {
@@ -885,7 +911,6 @@ struct OrbitTests {
                 isVanishing: false,
                 dragOffset: .zero,
                 onSelect: {},
-                onHoverSelect: {},
                 onDragChanged: { _ in },
                 onDragEnded: {}
             )
@@ -976,7 +1001,7 @@ struct OrbitTests {
         )
         let model = OrbitRingViewModel(apps: [app])
         var didActivate = false
-        model.onActivate = { _, _ in didActivate = true }
+        model.onActivate = { _ in didActivate = true }
 
         model.select(app)
         #expect(!didActivate)
@@ -1002,7 +1027,7 @@ struct OrbitTests {
         )
         let model = OrbitRingViewModel(apps: [first, second])
         var didActivate = false
-        model.onActivate = { _, _ in didActivate = true }
+        model.onActivate = { _ in didActivate = true }
 
         model.handle(.next, value: nil)
         #expect(model.selectedID == first.id)
@@ -1027,7 +1052,7 @@ struct OrbitTests {
         let model = OrbitRingViewModel(apps: [app])
         var didActivate = false
         var didCancel = false
-        model.onActivate = { _, _ in didActivate = true }
+        model.onActivate = { _ in didActivate = true }
         model.onCancel = { didCancel = true }
 
         model.select(app)
@@ -1597,6 +1622,600 @@ struct OrbitTests {
         #expect(script.contains(#"(n is not "")"#))
         // 脚本不自己激活应用：要不要激活由调用方在确认这次切换仍是当前这次后决定。
         #expect(!script.contains("activate"))
+    }
+
+    /// 固定等分环：0 在上，顺时针递增，四正方向落在索引 0/2/4/6。
+    private func fixedRing(_ count: Int = 8, emptySlots: Set<Int> = []) -> OrbitRingViewModel {
+        let apps = (0 ..< count).map { index in
+            AppRecord(
+                id: "slot.\(index)",
+                name: "Slot \(index)",
+                icon: NSImage(size: NSSize(width: 1, height: 1)),
+                bundleURL: nil,
+                processIdentifier: 0,
+                isEmptySlot: emptySlots.contains(index)
+            )
+        }
+        return OrbitRingViewModel(apps: apps, showsPreview: false)
+    }
+
+    private func selectedIndex(_ model: OrbitRingViewModel) -> Int? {
+        model.apps.firstIndex { $0.id == model.selectedID }
+    }
+
+    @Test func clearedSlotKeepsItsPositionAndDoesNotFallBackToDefault() {
+        let defaults = OrbitPreferences.store
+        let key = "charmstone.mainReticleSpec.2"
+        let previous = defaults.object(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        defaults.removeObject(forKey: key)
+        let defaultTarget = CharmstoneConfig.target(slot: 2, ring: .near)
+        let farTarget = CharmstoneConfig.target(slot: 2, ring: .far)
+        #expect(defaultTarget != nil)
+
+        CharmstoneConfig.setTarget(nil, slot: 2, ring: .near)
+        #expect(defaults.string(forKey: key) == "")
+        #expect(CharmstoneConfig.target(slot: 2, ring: .near) == nil)
+        #expect(CharmstoneConfig.target(slot: 2, ring: .far) == farTarget)
+        let apps = CharmstoneConfig.fixedApps(ring: .near)
+        #expect(apps.count == CharmstoneConfig.slotCount)
+        #expect(apps[2].isEmptySlot)
+
+        CharmstoneConfig.setTarget(defaultTarget, slot: 2, ring: .near)
+        #expect(CharmstoneConfig.target(slot: 2, ring: .near) == defaultTarget)
+        #expect(!CharmstoneConfig.fixedApps(ring: .near)[2].isEmptySlot)
+    }
+
+    @Test func slotDistinguishesFoldersFromAppsAndOrdinaryFiles() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("example.txt")
+        try Data().write(to: file)
+        #expect(CharmstoneSlotTarget(url: file) == nil)
+        #expect(CharmstoneSlotTarget(url: folder) == .folder(folder.resolvingSymlinksInPath()))
+        #expect(CharmstoneSlotTarget(url: Bundle.main.bundleURL) == .app("app.orbstone.local"))
+    }
+
+    @Test func folderSlotPersistsAndConfirmsWithoutParticipatingInAppDrag() {
+        let defaults = OrbitPreferences.store
+        let key = "charmstone.farReticleSpec.3"
+        let previous = defaults.object(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        let folder = FileManager.default.temporaryDirectory
+        let nearTarget = CharmstoneConfig.target(slot: 3, ring: .near)
+        CharmstoneConfig.setTarget(.folder(folder), slot: 3, ring: .far)
+        #expect(CharmstoneConfig.target(slot: 3, ring: .far) == .folder(folder))
+        #expect(CharmstoneConfig.target(slot: 3, ring: .near) == nearTarget)
+
+        let apps = CharmstoneConfig.fixedApps(ring: .far)
+        let entry = apps[3]
+        let model = OrbitRingViewModel(apps: apps, showsPreview: false)
+        var confirmed: URL?
+        model.onActivate = { confirmed = $0.folderURL }
+        model.beginAppDrag(entry)
+        #expect(model.draggedAppID == nil)
+        model.select(entry)
+        model.triggerReleased()
+        #expect(confirmed == folder)
+
+        CharmstoneConfig.setTarget(.app("com.apple.finder"), slot: 3, ring: .far)
+        #expect(defaults.string(forKey: key) == "com.apple.finder")
+    }
+
+    @Test func emptySlotNeverHighlightsAndKeyboardNavigationSkipsIt() {
+        let model = fixedRing(emptySlots: [0, 3])
+        let cursor = NSEvent.mouseLocation
+        var activated = false
+        var cancelled = false
+        model.onActivate = { _ in activated = true }
+        model.onCancel = { cancelled = true }
+
+        #expect(OrbitRingViewModel.entryCardID(in: model.apps) == model.apps[1].id)
+        model.handleArrow(.up)
+        #expect(model.selectedID == nil)
+        model.select(model.apps[0])
+        model.beginAppDrag(model.apps[0])
+        model.select(number: "1")
+        #expect(model.selectedID == nil)
+        #expect(model.draggedAppID == nil)
+
+        model.handleArrow(.right)
+        #expect(selectedIndex(model) == 1)
+        model.select(model.apps[2])
+        model.handleArrow(.down)
+        #expect(selectedIndex(model) == 4)
+        model.selectFromPointer(at: CGPoint(x: cursor.x, y: cursor.y + 30), displacement: CGPoint(x: 0, y: 30))
+        #expect(model.selectedID == nil)
+        model.trackpadReleased()
+        #expect(cancelled)
+        #expect(!activated)
+    }
+
+    @Test func emptyNearSlotCanStillSwitchToFarAndEmptyFarSlotCancels() {
+        let defaults = OrbitPreferences.store
+        let key = "charmstone.farReticleSpec.2"
+        let previous = defaults.object(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        CharmstoneConfig.setTarget(nil, slot: 2, ring: .far)
+        let model = fixedRing(emptySlots: [2])
+        var activated = false
+        var cancelled = false
+        model.onActivate = { _ in activated = true }
+        model.onCancel = { cancelled = true }
+
+        model.handleArrow(.right)
+        #expect(model.selectedID == nil)
+        model.handleArrow(.right)
+        #expect(model.isSwitchingRing)
+        model.triggerReleased()
+        model.applyRingSwitch(to: .far, selecting: 2)
+        model.finishRingSwitch()
+        #expect(model.activeRing == .far)
+        #expect(model.apps[2].isEmptySlot)
+        #expect(model.selectedID == nil)
+        #expect(cancelled)
+        #expect(!activated)
+    }
+
+    @Test func pointerSelectsTheSameSectorInsideAndOutsideTheCards() {
+        let cursor = NSEvent.mouseLocation
+        for count in [8, 16, 32] {
+            let model = fixedRing(count)
+            model.selectFromPointer(at: cursor, displacement: CGPoint(x: 40, y: 0))
+            #expect(model.selectedID == nil)
+
+            model.selectFromPointer(at: CGPoint(x: cursor.x + 60, y: cursor.y), displacement: CGPoint(x: 60, y: 0))
+            #expect(selectedIndex(model) == count / 4)
+            model.selectFromPointer(at: CGPoint(x: cursor.x + 900, y: cursor.y), displacement: CGPoint(x: 900, y: 0))
+            #expect(selectedIndex(model) == count / 4)
+            model.selectFromPointer(at: CGPoint(x: cursor.x - 900, y: cursor.y), displacement: CGPoint(x: -900, y: 0))
+            #expect(selectedIndex(model) == count * 3 / 4)
+            model.selectFromPointer(at: CGPoint(x: cursor.x, y: cursor.y - 60), displacement: CGPoint(x: 0, y: -60))
+            #expect(selectedIndex(model) == count / 2)
+        }
+    }
+
+    @Test func pointerChoosesTheClosestSlotAndKeepsKeyboardSelectionWhileStationary() {
+        let model = fixedRing()
+        let anchor = NSEvent.mouseLocation
+        let upperRight = CGPoint(x: anchor.x + 40, y: anchor.y + 100)
+        let diagonal = CGPoint(x: anchor.x + 50, y: anchor.y + 100)
+        model.selectFromPointer(at: upperRight, displacement: CGPoint(x: 40, y: 100))
+        #expect(selectedIndex(model) == 0)
+        model.selectFromPointer(at: diagonal, displacement: CGPoint(x: 50, y: 100))
+        #expect(selectedIndex(model) == 1)
+
+        model.select(model.apps[5])
+        model.selectFromPointer(at: diagonal, displacement: CGPoint(x: 50, y: 100))
+        #expect(selectedIndex(model) == 5)
+        model.selectFromPointer(at: diagonal, displacement: CGPoint(x: 50, y: 100))
+        #expect(selectedIndex(model) == 5)
+    }
+
+    /// 中心球形区不指向任何扇区：回到中心清掉高亮，松键走取消。
+    @Test func pointerInsideCenterSphereClearsSelectionAndReleaseCancels() {
+        let model = fixedRing()
+        let anchor = NSEvent.mouseLocation
+        var cancelled = false
+        var activated = false
+        model.onCancel = { cancelled = true }
+        model.onActivate = { _ in activated = true }
+
+        model.selectFromPointer(at: CGPoint(x: anchor.x + 60, y: anchor.y), displacement: CGPoint(x: 60, y: 0))
+        #expect(model.selectedID != nil)
+        model.selectFromPointer(at: CGPoint(x: anchor.x + 10, y: anchor.y), displacement: CGPoint(x: 10, y: 0))
+        #expect(model.selectedID == nil)
+        model.triggerReleased()
+        #expect(cancelled)
+        #expect(!activated)
+    }
+
+    @Test func pointerMovementDuringFarTransitionSelectsTheLatestSectorOnRelease() {
+        let model = fixedRing()
+        let anchor = NSEvent.mouseLocation
+        var activated: String?
+        model.onActivate = { activated = $0.id }
+
+        model.trackpadMoved(displacement: .zero)
+        model.trackpadMoved(displacement: CGPoint(x: model.canvasSize, y: 0))
+        #expect(model.isSwitchingRing)
+        model.selectFromPointer(at: CGPoint(x: anchor.x, y: anchor.y - 60), displacement: CGPoint(x: 0, y: -60))
+        model.trackpadReleased()
+        model.selectFromPointer(at: CGPoint(x: anchor.x, y: anchor.y + 60), displacement: CGPoint(x: 0, y: 60))
+        model.applyRingSwitch(to: .far, selecting: 2)
+        #expect(activated == nil)
+        model.finishRingSwitch()
+        #expect(activated == model.apps[4].id)
+    }
+
+    @Test func ijklAliasesMatchArrowKeysOnlyWhenEnabled() {
+        let mappings: [(letter: Int64, arrow: Int64, direction: CharmstoneArrow)] = [
+            (34, 126, .up),
+            (38, 123, .left),
+            (40, 125, .down),
+            (37, 124, .right),
+        ]
+        for mapping in mappings {
+            #expect(CharmstoneArrow.direction(for: mapping.letter, ijklEnabled: false) == nil)
+            #expect(CharmstoneArrow.direction(for: mapping.letter, ijklEnabled: true) == mapping.direction)
+            #expect(CharmstoneArrow.direction(for: mapping.arrow, ijklEnabled: false) == mapping.direction)
+            #expect(CharmstoneArrow.direction(for: mapping.arrow, ijklEnabled: true) == mapping.direction)
+        }
+        #expect(CharmstoneArrow.direction(for: 0, ijklEnabled: true) == nil)
+    }
+
+    /// 没有高亮时方向键落在对应正方向的卡片上。
+    @Test func arrowEntersTheRingAtItsOwnCardinalSlot() {
+        let model = fixedRing()
+        model.handleArrow(.down)
+        #expect(selectedIndex(model) == 4)
+    }
+
+    /// 右侧按上下沿环换上下图标，右下角可以由下键选到。
+    @Test func verticalKeysStepAlongTheRightSide() {
+        let model = fixedRing()
+        model.select(model.apps[2])
+        model.handleArrow(.down)
+        #expect(selectedIndex(model) == 3)
+        model.handleArrow(.down)
+        #expect(selectedIndex(model) == 4)
+        model.select(model.apps[2])
+        model.handleArrow(.up)
+        #expect(selectedIndex(model) == 1)
+    }
+
+    @Test func stationaryPointerAtScreenEdgeKeepsFirstKeyboardSelection() {
+        let model = fixedRing()
+        let cursor = NSEvent.mouseLocation
+        model.handleArrow(.right)
+        model.handleArrow(.down)
+
+        model.selectFromPointer(at: cursor, displacement: CGPoint(x: 0, y: 200))
+        #expect(selectedIndex(model) == 3)
+        let jitter = CGPoint(x: cursor.x + 1, y: cursor.y)
+        model.selectFromPointer(at: jitter, displacement: CGPoint(x: 1, y: 200))
+        #expect(selectedIndex(model) == 3)
+
+        var activatedID: String?
+        model.onActivate = { activatedID = $0.id }
+        model.triggerReleased()
+        #expect(activatedID == model.apps[3].id)
+
+        let moved = CGPoint(x: cursor.x + 10, y: cursor.y)
+        model.selectFromPointer(at: moved, displacement: CGPoint(x: 10, y: 200))
+        #expect(selectedIndex(model) == 0)
+    }
+
+    @Test func keyboardReleaseWaitsForFarRingAndQueuedDirection() {
+        let model = fixedRing()
+        var activated: [String] = []
+        model.onActivate = { activated.append($0.id) }
+
+        model.handleArrow(.right)
+        model.handleArrow(.right)
+        #expect(model.isSwitchingRing)
+        model.handleArrow(.down)
+        model.triggerReleased()
+        #expect(activated.isEmpty)
+
+        model.applyRingSwitch(to: .far, selecting: 2)
+        model.finishRingSwitch()
+        #expect(activated == [model.apps[3].id])
+    }
+
+    /// 上下侧按左右沿环换左右图标，一个方向键不能自己绕完一圈。
+    @Test func horizontalKeysStepAlongTheTopAndBottomSides() {
+        let model = fixedRing()
+        model.handleArrow(.up)
+        model.handleArrow(.right)
+        #expect(selectedIndex(model) == 1)
+        model.handleArrow(.right)
+        #expect(selectedIndex(model) == 2)
+        model.select(model.apps[4])
+        model.handleArrow(.right)
+        #expect(selectedIndex(model) == 3)
+    }
+
+    /// 最右边再按右发起换远环；近环按左直接跳到左侧的近环高亮。
+    @Test func radialKeysSwitchRingsOrJumpToTheOppositeSlot() {
+        let model = fixedRing()
+        model.select(model.apps[2])
+        model.handleArrow(.right)
+        #expect(model.isSwitchingRing)
+        #expect(model.activeRing == .near)
+        model.applyRingSwitch(to: .far, selecting: 2)
+        /* 单测里没有窗口控制器，手动模拟动画落定 */
+        model.finishRingSwitch()
+        model.handleArrow(.left)
+        // 远环必须先回近环，不能一按左就跳到对面
+        #expect(model.isSwitchingRing)
+        #expect(selectedIndex(model) == 2)
+        model.applyRingSwitch(to: .near, selecting: 2)
+        model.finishRingSwitch()
+        model.handleArrow(.left)
+        #expect(selectedIndex(model) == 6)
+        #expect(!model.isSwitchingRing)
+    }
+
+    /// Charmstone 的 Rest-to-One：四指静止后收成单指才触发，且一次手势只触发一次。
+    @Test func restToOneGestureRecognizesOnlyAfterRest() {
+        let recognizer = RestToOneRecognizer(requiredTouches: 4)
+        var fired = 0
+        recognizer.onAction = { if $0 == .summon { fired += 1 } }
+        recognizer.receive(touchCount: 1, timestamp: 1.00)
+        #expect(fired == 0)
+        recognizer.receive(touchCount: 4, timestamp: 1.10)
+        recognizer.receive(touchCount: 4, timestamp: 1.30)
+        #expect(fired == 0)
+        recognizer.receive(touchCount: 1, timestamp: 1.45)
+        #expect(fired == 1)
+        recognizer.receive(touchCount: 1, timestamp: 1.60)
+        #expect(fired == 1)
+        recognizer.receive(touchCount: 0, timestamp: 1.70)
+        recognizer.receive(touchCount: 4, timestamp: 2.00)
+        recognizer.receive(touchCount: 4, timestamp: 2.25)
+        recognizer.receive(touchCount: 1, timestamp: 2.40)
+        #expect(fired == 2)
+    }
+
+    /// 静止时长不足、或者刚放手指就抬起，都不该触发。
+    @Test func restToOneGestureRejectsOtherTransitions() {
+        let recognizer = RestToOneRecognizer(requiredTouches: 4)
+        var fired = 0
+        recognizer.onAction = { if $0 == .summon { fired += 1 } }
+        recognizer.receive(touchCount: 4, timestamp: 1.0)
+        recognizer.receive(touchCount: 2, timestamp: 1.02)
+        recognizer.receive(touchCount: 1, timestamp: 1.03)
+        #expect(fired == 0)
+        recognizer.receive(touchCount: 0, timestamp: 1.7)
+        recognizer.receive(touchCount: 4, timestamp: 2.0)
+        recognizer.receive(touchCount: 1, timestamp: 2.05)
+        #expect(fired == 0)
+    }
+
+    /// 真实抬手会经过 3/2 指中间帧，不能被复位挡掉。
+    @Test func restToOneGestureRecognizesStaggeredLift() {
+        let recognizer = RestToOneRecognizer(requiredTouches: 4)
+        var fired = 0
+        recognizer.onAction = { if $0 == .summon { fired += 1 } }
+        recognizer.receive(touchCount: 4, timestamp: 1.00)
+        recognizer.receive(touchCount: 4, timestamp: 1.20)
+        recognizer.receive(touchCount: 3, timestamp: 1.24)
+        recognizer.receive(touchCount: 2, timestamp: 1.27)
+        recognizer.receive(touchCount: 1, timestamp: 1.30)
+        #expect(fired == 1)
+    }
+
+    @Test func restToOneGestureResetDiscardsInterruptedGesture() {
+        let recognizer = RestToOneRecognizer(requiredTouches: 4)
+        var fired = 0
+        recognizer.onAction = { if $0 == .summon { fired += 1 } }
+
+        recognizer.receive(touchCount: 4, timestamp: 1.0)
+        recognizer.cancel()
+        recognizer.receive(touchCount: 1, timestamp: 1.2)
+        #expect(fired == 0)
+
+        recognizer.receive(touchCount: 4, timestamp: 2.0)
+        recognizer.receive(touchCount: 1, timestamp: 2.2)
+        #expect(fired == 1)
+
+        // 停用期间可能收不到归零帧，重置后下一次动作仍可触发。
+        recognizer.cancel()
+        recognizer.receive(touchCount: 4, timestamp: 3.0)
+        recognizer.receive(touchCount: 1, timestamp: 3.2)
+        #expect(fired == 2)
+    }
+
+    @Test func trackpadTracksOnlyTheRemainingFingerAndReleasesOnce() {
+        let recognizer = RestToOneRecognizer(requiredTouches: 4)
+        var actions: [RestToOneRecognizer.Action] = []
+        recognizer.onAction = { actions.append($0) }
+
+        recognizer.receive(touchCount: 4, timestamp: 1)
+        recognizer.receive(touchCount: 1, timestamp: 1.2)
+        recognizer.receive(touchCount: 2, timestamp: 1.3)
+        recognizer.receive(touchCount: 1, timestamp: 1.4)
+        recognizer.receive(touchCount: 0, timestamp: 1.5)
+        recognizer.receive(touchCount: 0, timestamp: 1.6)
+        #expect(actions == [.summon, .move, .release])
+    }
+
+    @Test func interruptedTrackpadGestureDoesNotConfirmOnLift() {
+        let recognizer = RestToOneRecognizer(requiredTouches: 4)
+        var actions: [RestToOneRecognizer.Action] = []
+        recognizer.onAction = { actions.append($0) }
+
+        recognizer.receive(touchCount: 4, timestamp: 1)
+        recognizer.receive(touchCount: 1, timestamp: 1.2)
+        recognizer.cancel()
+        recognizer.receive(touchCount: 0, timestamp: 1.3)
+        #expect(actions == [.summon, .cancel])
+    }
+
+    @Test func trackpadReleaseUsesSelectedAppOrCancelsAnEmptySelection() {
+        let model = fixedRing()
+        var activatedID: String?
+        var cancelled = false
+        model.onActivate = { activatedID = $0.id }
+        model.onCancel = { cancelled = true }
+
+        model.trackpadReleased()
+        #expect(cancelled)
+        #expect(activatedID == nil)
+        model.select(model.apps[3])
+        model.trackpadReleased()
+        #expect(activatedID == model.apps[3].id)
+    }
+
+    @Test func trackpadReleaseWaitsForFarSelection() {
+        let model = fixedRing()
+        var activatedID: String?
+        var requestedIndex: Int?
+        let request = NotificationCenter.default.publisher(for: .orbitRingChanged).sink { notification in
+            guard notification.object as? OrbitRingViewModel === model else { return }
+            requestedIndex = notification.userInfo?["index"] as? Int
+        }
+        defer { request.cancel() }
+        model.onActivate = { activatedID = $0.id }
+        model.select(model.apps[3])
+
+        model.trackpadMoved(displacement: .zero)
+        model.trackpadMoved(displacement: CGPoint(x: -model.canvasSize, y: 0))
+        #expect(model.isSwitchingRing)
+        #expect(requestedIndex == 3)
+        model.trackpadReleased()
+        #expect(activatedID == nil)
+        model.applyRingSwitch(to: .far, selecting: 3)
+        #expect(activatedID == nil)
+        model.finishRingSwitch()
+        #expect(activatedID == model.apps[3].id)
+    }
+
+    @Test func trackpadReturnDuringFarTransitionConfirmsNearAfterBothSwitches() {
+        let model = fixedRing()
+        var activated: [String] = []
+        var requestedRings: [String] = []
+        let request = NotificationCenter.default.publisher(for: .orbitRingChanged).sink { notification in
+            guard notification.object as? OrbitRingViewModel === model,
+                  let ring = notification.userInfo?["ring"] as? String else { return }
+            requestedRings.append(ring)
+        }
+        defer { request.cancel() }
+        model.onActivate = { activated.append($0.id) }
+        model.select(model.apps[3])
+
+        model.trackpadMoved(displacement: .zero)
+        model.trackpadMoved(displacement: CGPoint(x: model.canvasSize, y: 0))
+        model.trackpadMoved(displacement: .zero)
+        model.trackpadReleased()
+        #expect(requestedRings == ["far"])
+        #expect(activated.isEmpty)
+
+        model.applyRingSwitch(to: .far, selecting: 3)
+        model.finishRingSwitch()
+        #expect(requestedRings == ["far", "near"])
+        #expect(activated.isEmpty)
+
+        model.applyRingSwitch(to: .near, selecting: 3)
+        model.finishRingSwitch()
+        #expect(activated == [model.apps[3].id])
+    }
+
+    @Test func trackpadUsesSwipeDirectionWhenNoSlotIsSelected() {
+        let model = fixedRing()
+        var requestedIndex: Int?
+        let request = NotificationCenter.default.publisher(for: .orbitRingChanged).sink { notification in
+            guard notification.object as? OrbitRingViewModel === model else { return }
+            requestedIndex = notification.userInfo?["index"] as? Int
+        }
+        defer { request.cancel() }
+
+        model.trackpadMoved(displacement: .zero)
+        model.trackpadMoved(displacement: CGPoint(x: -model.canvasSize, y: 0))
+        #expect(requestedIndex == 6)
+    }
+
+    @Test func circlingTheCardsKeepsBothNearAndFarRingsUntilTheRadialEdgesAreCrossed() {
+        let model = fixedRing()
+        var requestedRings: [String] = []
+        let request = NotificationCenter.default.publisher(for: .orbitRingChanged).sink { notification in
+            guard notification.object as? OrbitRingViewModel === model,
+                  let ring = notification.userInfo?["ring"] as? String else { return }
+            requestedRings.append(ring)
+        }
+        defer { request.cancel() }
+
+        func circleCards() {
+            for step in 0..<96 {
+                let angle = Double(step) * .pi / 16
+                let radius = model.ringRadius + sin(angle * 4) * OrbitPreferences.cardScale.height / 2
+                model.trackpadMoved(displacement: CGPoint(x: cos(angle) * radius, y: sin(angle) * radius))
+            }
+        }
+
+        model.trackpadMoved(displacement: .zero)
+        circleCards()
+        #expect(requestedRings.isEmpty)
+
+        model.trackpadMoved(displacement: CGPoint(x: model.canvasSize, y: 0))
+        #expect(requestedRings == ["far"])
+        model.applyRingSwitch(to: .far, selecting: 2)
+        model.finishRingSwitch()
+        circleCards()
+        #expect(requestedRings == ["far"])
+
+        model.trackpadMoved(displacement: .zero)
+        #expect(requestedRings == ["far", "near"])
+    }
+
+    @Test func trackpadSummonedOutsideTheRingRequiresAdditionalOutwardMovement() {
+        let model = fixedRing()
+        let radius = model.canvasSize
+        model.trackpadMoved(displacement: CGPoint(x: radius, y: 0))
+        model.trackpadMoved(displacement: CGPoint(x: 0, y: radius))
+        #expect(!model.isSwitchingRing)
+
+        model.trackpadMoved(displacement: CGPoint(x: 0, y: radius + 25))
+        #expect(model.isSwitchingRing)
+    }
+
+    /// 换批动画期间快速连按的方向键要按原序补发，不能整段丢掉。
+    @Test func rapidArrowsDuringRingSwitchAreReplayed() {
+        let model = fixedRing()
+        model.select(model.apps[2])
+        model.handleArrow(.right)
+        #expect(model.isSwitchingRing)
+        model.applyRingSwitch(to: .far, selecting: 2)
+        model.handleArrow(.down)
+        model.handleArrow(.down)
+        model.handleArrow(.right)
+        #expect(selectedIndex(model) == 2)
+        model.finishRingSwitch()
+        #expect(model.activeRing == .far)
+        #expect(!model.isSwitchingRing)
+        #expect(selectedIndex(model) == 3)
+    }
+
+    /// 近远环切换只在四个正方向卡片上生效；对角线槽位的径向键只沿环走一格。
+    @Test func onlyCardinalSlotsSwitchTheRing() {
+        let model = fixedRing()
+        model.select(model.apps[1])
+        model.handleArrow(.up)
+        #expect(selectedIndex(model) == 0)
+        #expect(!model.isSwitchingRing)
+        #expect(model.activeRing == .near)
+
+        model.select(model.apps[3])
+        model.handleArrow(.left)
+        #expect(selectedIndex(model) == 4)
+        #expect(!model.isSwitchingRing)
+        #expect(model.activeRing == .near)
+    }
+
+    /// 微调滑块即使被手工写入越界值，读取处也要夹回合法范围。
+    @Test func tuningKnobsClampOutOfRangeValues() {
+        let keys = [
+            "charmstone.cardTintSaturation",
+            "charmstone.cardInnerAlpha",
+            "charmstone.cardGradientEnd",
+            "charmstone.restDwell",
+            "charmstone.radialEdgePadding",
+        ]
+        let defaults = UserDefaults.standard
+        defer { for key in keys { defaults.removeObject(forKey: key) } }
+        defaults.set(9.9, forKey: "charmstone.cardTintSaturation")
+        defaults.set(-3.0, forKey: "charmstone.cardInnerAlpha")
+        defaults.set(5.0, forKey: "charmstone.cardGradientEnd")
+        defaults.set(0.001, forKey: "charmstone.restDwell")
+        defaults.set(100.0, forKey: "charmstone.radialEdgePadding")
+        #expect(CharmstoneConfig.cardTintSaturation == 0.80)
+        #expect(CharmstoneConfig.cardInnerAlpha == 0.20)
+        #expect(CharmstoneConfig.cardGradientEnd == 1.0)
+        #expect(CharmstoneConfig.restDwell == 0.05)
+        #expect(CharmstoneConfig.radialEdgePadding == 30)
     }
 
 }

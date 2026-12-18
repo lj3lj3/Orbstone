@@ -1,42 +1,45 @@
-/* Orbit — de */
+/* Orbstone — de */
 
 /* Menu bar */
 "statusMenu.permission.granted" = "Kurzbefehl bereit";
 "statusMenu.permission.missing" = "Kurzbefehl benötigt Zugriff";
-"statusMenu.hint.hold" = "%@ gedrückt halten, um Orbit einzublenden";
+"statusMenu.hint.hold" = "%@ gedrückt halten, um Orbstone einzublenden";
 "statusMenu.grantAccess" = "Bedienungshilfen öffnen …";
 "statusMenu.preview.missing" = "Fenstervorschauen brauchen erneut Zugriff";
 "statusMenu.grantScreenRecording" = "Bildschirmaufnahme öffnen …";
 "statusMenu.preferences" = "Einstellungen…";
-"statusMenu.quit" = "Orbit beenden";
+"statusMenu.quit" = "Orbstone beenden";
 
 /* Settings — window and permissions */
 "prefs.windowTitle" = "Einstellungen";
 "prefs.tab.general" = "Allgemein";
 "prefs.tab.shortcuts" = "Kurzbefehle";
 "prefs.tab.appearance" = "Erscheinungsbild";
-"prefs.access.granted" = "Orbit hat Zugriff auf die Bedienungshilfen";
-"prefs.access.missing" = "Orbit benötigt Zugriff auf die Bedienungshilfen";
+"prefs.access.granted" = "Orbstone hat Zugriff auf die Bedienungshilfen";
+"prefs.access.missing" = "Orbstone benötigt Zugriff auf die Bedienungshilfen";
 "prefs.access.grant" = "Erlauben …";
+"prefs.inputMonitoring.granted" = "Orbstone hat Zugriff auf die Eingabeüberwachung";
+"prefs.inputMonitoring.missing" = "Orbstone benötigt Zugriff auf die Eingabeüberwachung";
+"prefs.inputMonitoring.note" = "In Systemeinstellungen → Datenschutz & Sicherheit → Eingabeüberwachung Orbstone aktivieren";
 
 /* Settings — language */
 "prefs.group.language" = "Sprache";
 "prefs.language.picker" = "Sprache der Oberfläche";
-"prefs.language.restartNote" = "Orbit muss neu gestartet werden, damit die neue Sprache erscheint.";
-"prefs.language.restartFailed" = "Orbit konnte nicht neu gestartet werden. Die laufende Version bleibt aktiv — versuche es erneut oder beende und öffne Orbit manuell.";
-"prefs.language.restart" = "Orbit neu starten";
+"prefs.language.restartNote" = "Orbstone muss neu gestartet werden, damit die neue Sprache erscheint.";
+"prefs.language.restartFailed" = "Orbstone konnte nicht neu gestartet werden. Die laufende Version bleibt aktiv — versuche es erneut oder beende und öffne Orbstone manuell.";
+"prefs.language.restart" = "Orbstone neu starten";
 "language.system" = "Systemeinstellung folgen";
 
 /* Settings — ring */
 "prefs.group.ring" = "Ring";
 "prefs.ring.order" = "Karten anordnen";
-"prefs.ring.openingBehavior" = "Beim Öffnen von Orbit";
+"prefs.ring.openingBehavior" = "Beim Öffnen von Orbstone";
 "prefs.ring.order.note" = "Das neueste Wechselziel bleibt oben; die übrigen zuletzt verwendeten Apps werden nach Namen sortiert.";
-"prefs.ring.openingBehavior.note" = "Abbrechen startet ohne Auswahl. Schnellwechsel wählt das Ziel auf 12 Uhr; Loslassen wechselt sofort.";
+"prefs.ring.openingBehavior.note" = "Beim Start mit Abbrechen ist nichts ausgewählt. Der Schnellwechsel wählt den ersten belegten Platz, wenn der Ring ohne Pfeiltaste geöffnet wird.";
 "prefs.ring.instantOpening" = "Ring sofort anzeigen";
-"prefs.ring.instantOpening.note" = "Beim Öffnen von Orbit den vollständigen Fächer sofort anzeigen, ohne Einblendanimation.";
+"prefs.ring.instantOpening.note" = "Beim Öffnen von Orbstone den vollständigen Fächer sofort anzeigen, ohne Einblendanimation.";
 "prefs.ring.showOrbitCard" = "Aufräumkarte anzeigen";
-"prefs.ring.showOrbitCard.note" = "Orbit als Karte zum Beenden von Apps ohne offene Fenster anzeigen.";
+"prefs.ring.showOrbitCard.note" = "Orbstone als Karte zum Beenden von Apps ohne offene Fenster anzeigen.";
 
 /* Settings — summoning */
 "prefs.group.trigger" = "Aufrufen";
@@ -55,6 +58,8 @@
 "prefs.appearance.cardFinish" = "Kartenmaterial";
 "prefs.appearance.preview" = "Kartenvorschau";
 "prefs.appearance.accentColor" = "Akzentfarbe";
+"prefs.appearance.accentColor.system" = "Systemstandard";
+"prefs.appearance.accentColor.custom" = "Eigene Farbe";
 
 "prefs.group.ringBackdrop" = "Ring-Hintergrund";
 "prefs.appearance.ringBackdrop" = "Ring-Hintergrund anzeigen";
@@ -71,23 +76,24 @@
 "prefs.preview.enabled" = "Fenstervorschau anzeigen";
 "prefs.preview.size" = "Vorschaugröße";
 "prefs.preview.sizeValue" = "%d %%";
-"prefs.preview.needsRecording" = "Bildschirmaufnahme-Berechtigung erforderlich. Starte Orbit danach neu.";
+"prefs.preview.needsRecording" = "Bildschirmaufnahme-Berechtigung erforderlich. Starte Orbstone danach neu.";
 "prefs.preview.openSystemSettings" = "Systemeinstellungen öffnen";
 "prefs.preview.note" = "Zeigt beim Auswählen einer App alle ihre Fenster rechts vom Ring. Erfordert die Bildschirmaufnahme-Berechtigung.";
 
 /* Settings — login */
 "prefs.startup.launchAtLogin" = "Beim Login starten";
 "prefs.startup.showWelcome" = "Willkommensseite beim Start zeigen";
-"prefs.startup.showWelcome.note" = "Erinnert daran, wie Orbit aufgerufen wird. Abschalten, sobald du sie nicht mehr brauchst.";
+"prefs.startup.showWelcome.note" = "Erinnert daran, wie Orbstone aufgerufen wird. Abschalten, sobald du sie nicht mehr brauchst.";
 
 /* Settings — shortcut reference */
 "prefs.group.cheatSheet" = "Kurzbefehl-Übersicht";
 "prefs.hint.hold" = "%@ gedrückt halten, um den Ring zu öffnen";
+"prefs.hint.holdAndArrow" = "%@ gedrückt halten und eine Pfeiltaste drücken, um den Ring zu öffnen.";
 "prefs.hint.move" = "Pfeiltasten oder Tabulator wechseln zwischen Apps";
 "prefs.hint.letters" = "Buchstabentaste springt zur passenden App";
 "prefs.hint.numbers" = "Zifferntasten 1–9 wählen direkt eine App";
 "prefs.hint.clear" = "%@ tippen, um die Auswahl aufzuheben";
-"prefs.hint.release" = "Auslösetaste loslassen: wechseln und schließen";
+"prefs.hint.release" = "Auslösetaste loslassen oder Enter drücken, um zu bestätigen. Mit Esc abbrechen.";
 
 /* Modifier keys */
 "triggerKey.option" = "Option";
@@ -127,11 +133,11 @@
 "preview.empty.message" = "Bewege den Zeiger auf eine Karte oder wähle sie aus, um ihre Fenster anzuzeigen.";
 "preview.loading.title" = "Vorschau wird geladen";
 "preview.loading.message" = "Das aktuelle Fensterbild wird abgerufen.";
-"preview.orbit.title" = "Orbit läuft";
-"preview.orbit.message" = "Orbit lebt in der Menüleiste und hat keine Fenstervorschau.";
-"preview.orbit.hint" = "Ziehe die Orbit-Karte in die Mitte, um Apps ohne offene Fenster zu beenden.";
+"preview.orbit.title" = "Orbstone läuft";
+"preview.orbit.message" = "Orbstone lebt in der Menüleiste und hat keine Fenstervorschau.";
+"preview.orbit.hint" = "Ziehe die Orbstone-Karte in die Mitte, um Apps ohne offene Fenster zu beenden.";
 "preview.permission.title" = "Bildschirmaufnahme erforderlich";
-"preview.permission.message" = "Erlaube Orbit in den Systemeinstellungen die Bildschirmaufnahme, um Fenstervorschauen anzuzeigen.";
+"preview.permission.message" = "Erlaube Orbstone in den Systemeinstellungen die Bildschirmaufnahme, um Fenstervorschauen anzuzeigen.";
 "preview.permission.action" = "Einstellungen für Bildschirmaufnahme öffnen…";
 "preview.noWindows.title" = "Keine offenen Fenster";
 "preview.noWindows.message" = "Diese App läuft, hat aber kein Fenster zur Vorschau.";
@@ -143,7 +149,7 @@
 "accessibility.select" = "Auswählen, ohne zu wechseln.";
 
 /* Onboarding */
-"onboarding.title" = "Orbit";
+"onboarding.title" = "Orbstone";
 "onboarding.description" = "Alle laufenden Apps in einem Ring.\nTaste halten, auswählen, loslassen.";
 "onboarding.start" = "Loslegen";
 "onboarding.showOnLaunch" = "Diese Seite beim Start zeigen";
@@ -154,5 +160,12 @@
 "onboarding.trigger.note" = "Option ist die Standardtaste";
 
 /* Fallbacks */
-"app.orbit" = "Orbit";
+"app.orbit" = "Orbstone";
 "app.unnamed" = "Unbenannte App";
+
+/* Settings — inline notes */
+"prefs.trigger.letterKeys.note" = "After summoning the ring, press the first letter of an app or folder name. With I/J/K/L mapping on, those four keys control directions first.";
+"prefs.trigger.numberKeys.note" = "After summoning, press 1–9 to pick a slot, numbered clockwise from the top.";
+"prefs.trigger.ijklDirections.note" = "I ↑, J ←, K ↓, L → work for summoning, navigation and ring switching; arrow keys still work.";
+"prefs.appearance.cardFinish.note" = "White, black or system controls the ring's light or dark appearance and the shortcut hint color; the glass gradient is tinted from the icon.";
+"prefs.appearance.accentColor.note" = "System follows the macOS accent color; switching back to Custom restores your previous color.";

@@ -9,6 +9,19 @@
 import ApplicationServices
 import AppKit
 import CoreGraphics
+import IOKit.hid
+import OSLog
+
+private let keyboardTriggerLogger = Logger(subsystem: "app.orbstone.local", category: "KeyboardTrigger")
+
+private let physicalEscapeCallback: IOHIDValueCallback = { _, result, _, value in
+    guard result == kIOReturnSuccess else { return }
+    let element = IOHIDValueGetElement(value)
+    guard IOHIDElementGetUsagePage(element) == kHIDPage_KeyboardOrKeypad,
+          IOHIDElementGetUsage(element) == kHIDUsage_KeyboardEscape else { return }
+    let pressed = IOHIDValueGetIntegerValue(value) != 0
+    MainActor.assumeIsolated { TriggerMonitor.shared.receivePhysicalEscape(pressed: pressed) }
+}
 
 /// 事件 tap 的回调。必须是一个普通的 C 函数指针，所以是 `nonisolated`；它的
 /// run loop source 挂在主 run loop 上，回调一定跑在主线程，`assumeIsolated`
@@ -35,6 +48,8 @@ extension TriggerMonitor {
     /// 回调里要做的事：先同步判断这个按键要不要吞，其余的放到下一拍处理，
     /// 让回调尽快返回 —— 回调慢了，系统会把整个 tap 停掉。
     fileprivate func handleTapEvent(type: CGEventType, flags: CGEventFlags, keyCode: Int64) -> Bool {
+        if type == .keyDown, keyCode == 53, triggerPressed, physicalEscapeOwnsKey { return true }
+
         // 触发键没按着、环也没开：这一次按键、点击或滚轮跟 Orbit 没有关系，原样
         // 放行，不在主线程上再排一次队。修饰键的变化和 tap 被停掉永远要处理。
         switch type {
@@ -45,14 +60,21 @@ extension TriggerMonitor {
         }
 
         let service = self
-        let shouldConsumeKeyDown = type == .keyDown && orbitIsOpen
+        let direction = type == .keyDown
+            ? CharmstoneArrow.direction(for: keyCode, ijklEnabled: CharmstoneConfig.ijklDirectionsEnabled)
+            : nil
+        let required = direction == nil ? [] : CharmstoneConfig.summonFlags
+        // 用于唤出的第一个方向键也由 Orbit 消费，避免同时触发前台应用的快捷键。
+        let summonsRing = direction != nil && !orbitHasOpened && triggerPressed
+            && CharmstoneConfig.arrowKeysDisplays && !required.isEmpty && flags.contains(required)
+        let shouldConsumeKeyDown = type == .keyDown && (orbitIsOpen || summonsRing)
 
         DispatchQueue.main.async {
             switch type {
             case .flagsChanged:
                 service.handleFlagsChanged(flags)
             case .keyDown:
-                service.handleKeyDown(keyCode: keyCode)
+                service.handleKeyDown(keyCode: keyCode, direction: direction, summonsRing: summonsRing)
             // 按住触发键的同时点鼠标或滚滚轮 —— ⌥ 拖拽复制、⌥ 点下载、⌥ 滚动缩放 ——
             // 说明这一次按住是别的手势的一部分，不是在召唤 Orbit。
             case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
@@ -72,11 +94,15 @@ final class TriggerMonitor {
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var physicalEscapeMonitor: IOHIDManager?
+    private var physicalEscapeOwnsKey = false
     private var listening = false
     private var triggerPressed = false
     private var orbitHasOpened = false
     private var pressToken = UUID()
     private var clearKeyPressed = false
+    /// 触控板手势唤出的环不依赖修饰键，单独记账才能继续吞键与收方向键命令。
+    private var gestureOwnsRing = false
 
     /// Gates key swallowing. Deliberately checks the *live* modifier state
     /// rather than trusting `orbitHasOpened` alone: if a release event is ever
@@ -85,10 +111,10 @@ final class TriggerMonitor {
     /// system, with no ring on screen to explain why.
     fileprivate var orbitIsOpen: Bool {
         guard orbitHasOpened else { return false }
-
-        let key = OrbitPreferences.summonKey
-        guard key != .none else { return false }
-        return key.isDown(in: CGEventSource.flagsState(.combinedSessionState))
+        if gestureOwnsRing { return true }
+        let required = CharmstoneConfig.summonFlags
+        guard !required.isEmpty else { return false }
+        return CGEventSource.flagsState(.combinedSessionState).contains(required)
     }
 
     /// The ring can close without the trigger being released — Escape, a
@@ -97,6 +123,15 @@ final class TriggerMonitor {
     func orbitDidClose() {
         orbitHasOpened = false
         clearKeyPressed = false
+        gestureOwnsRing = false
+    }
+
+    /// 触控板 Rest-to-One 手势唤出后，把事件 tap 切到「环已打开」状态。
+    func gestureDidSummon() {
+        orbitHasOpened = true
+        gestureOwnsRing = true
+        /* 手势不按修饰键，残留的按下状态会在下一次 flagsChanged 误报触发键释放 */
+        triggerPressed = false
     }
 
     /// Tapped while the ring is open, this clears the current selection.
@@ -128,7 +163,10 @@ final class TriggerMonitor {
         stopWaitingForAccessibility()
 
         if listening {
-            if let eventTap, CGEvent.tapIsEnabled(tap: eventTap) { return }
+            if let eventTap, CGEvent.tapIsEnabled(tap: eventTap) {
+                startPhysicalEscapeMonitoring()
+                return
+            }
             endMonitoring()
         }
 
@@ -160,6 +198,43 @@ final class TriggerMonitor {
         runLoopSource = source
         listening = true
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        startPhysicalEscapeMonitoring()
+    }
+
+    private func startPhysicalEscapeMonitoring() {
+        guard physicalEscapeMonitor == nil, TrackpadGestureMonitor.inputMonitoringGranted else { return }
+
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, 0)
+        IOHIDManagerSetDeviceMatching(manager, [
+            kIOHIDDeviceUsagePageKey: Int(kHIDPage_GenericDesktop),
+            kIOHIDDeviceUsageKey: Int(kHIDUsage_GD_Keyboard),
+        ] as CFDictionary)
+        IOHIDManagerSetInputValueMatchingMultiple(manager, [[
+            kIOHIDElementUsagePageKey: Int(kHIDPage_KeyboardOrKeypad),
+            kIOHIDElementUsageKey: Int(kHIDUsage_KeyboardEscape),
+        ]] as CFArray)
+        IOHIDManagerRegisterInputValueCallback(manager, physicalEscapeCallback, nil)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+
+        let result = IOHIDManagerOpen(manager, 0)
+        // 部分设备可能已被键盘映射工具独占，其他设备仍可投递 Esc。
+        guard result == kIOReturnSuccess || result == kIOReturnExclusiveAccess else {
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            IOHIDManagerClose(manager, 0)
+            return
+        }
+        physicalEscapeMonitor = manager
+    }
+
+    fileprivate func receivePhysicalEscape(pressed: Bool) {
+        if !pressed {
+            physicalEscapeOwnsKey = false
+            return
+        }
+        guard triggerPressed, orbitHasOpened, !gestureOwnsRing else { return }
+        physicalEscapeOwnsKey = true
+        cancelFromEscape()
+        keyboardTriggerLogger.notice("Physical Escape cancelled keyboard ring")
     }
 
     func endMonitoring() {
@@ -167,6 +242,13 @@ final class TriggerMonitor {
         triggerPressed = false
         orbitHasOpened = false
         clearKeyPressed = false
+        physicalEscapeOwnsKey = false
+
+        if let physicalEscapeMonitor {
+            IOHIDManagerUnscheduleFromRunLoop(physicalEscapeMonitor, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            IOHIDManagerClose(physicalEscapeMonitor, 0)
+            self.physicalEscapeMonitor = nil
+        }
 
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
@@ -225,8 +307,9 @@ final class TriggerMonitor {
     }
 
     fileprivate func handleFlagsChanged(_ flags: CGEventFlags) {
-        let key = OrbitPreferences.summonKey
-        guard key != .none else { return }
+        /* 修饰键组合与 Charmstone 的 reticleFlags 对齐 */
+        let required = CharmstoneConfig.summonFlags
+        guard !required.isEmpty else { return }
 
         // Track the clear key on its own edge, so holding it down does not
         // fire repeatedly and releasing it does nothing.
@@ -236,20 +319,12 @@ final class TriggerMonitor {
         }
         clearKeyPressed = clearDown
 
-        let pressed = key.isDown(in: flags)
-        if pressed && key.conflictsWithAnotherModifier(in: flags) {
-            // Once the ring is up a second modifier is a command, not a
-            // reason to abandon the trigger — abandoning it here used to
-            // leave the ring stranded on screen after the trigger released.
-            guard !orbitHasOpened else { return }
-            triggerPressed = false
-            cancelPendingPress()
-            return
-        }
-
+        let pressed = flags.contains(required)
         if pressed {
             guard !triggerPressed else { return }
+            physicalEscapeOwnsKey = false
             triggerPressed = true
+            guard !CharmstoneConfig.arrowKeysDisplays else { return }
             let token = UUID()
             pressToken = token
 
@@ -269,6 +344,8 @@ final class TriggerMonitor {
             triggerPressed = false
             cancelPendingPress()
 
+            /* 手势唤出的环由 Esc / 选中 / 取消收场，修饰键释放不能顺手关掉它 */
+            guard !gestureOwnsRing else { return }
             if orbitHasOpened {
                 orbitHasOpened = false
                 NotificationCenter.default.post(name: .orbitTriggerReleased, object: nil)
@@ -291,27 +368,39 @@ final class TriggerMonitor {
         cancelPendingPress()
     }
 
-    fileprivate func handleKeyDown(keyCode: Int64) {
-        guard orbitHasOpened else {
-            abandonPendingSummon()
+    /// 首个方向和唤出一起提交，松键时已经有明确的选中项。
+    private func summon(with arrow: CharmstoneArrow, at point: CGPoint) {
+        orbitHasOpened = true
+        NotificationCenter.default.post(
+            name: .orbitSummonRequested,
+            object: NSValue(point: point),
+            userInfo: ["initialDirection": arrow]
+        )
+    }
+
+    fileprivate func handleKeyDown(keyCode: Int64, direction: CharmstoneArrow?, summonsRing: Bool) {
+        /* 与 Charmstone 一致：按住修饰键组合再按方向键即唤出，并选中该方向卡片 */
+        if !orbitHasOpened {
+            guard summonsRing, let direction else {
+                abandonPendingSummon()
+                return
+            }
+            summon(with: direction, at: NSEvent.mouseLocation)
+            return
+        }
+
+        if let direction {
+            post(.direction, value: direction.rawValue)
             return
         }
 
         switch keyCode {
         case 53:
-            post(.cancel)
+            cancelFromEscape()
         case 36, 76:
             post(.activate)
-        case 48, 125:
+        case 48:
             post(.next)
-        case 126:
-            post(.previous)
-        // Left/right step through the selected app's windows; the ring itself
-        // stays on up/down so the two axes never fight.
-        case 124:
-            post(.nextWindow)
-        case 123:
-            post(.previousWindow)
         case 18, 19, 20, 21, 23, 22, 26, 28, 25:
             guard OrbitPreferences.numericShortcutsEnabled else { return }
             post(.number, value: number(for: keyCode))
@@ -320,6 +409,12 @@ final class TriggerMonitor {
                   let letter = letter(for: keyCode) else { return }
             post(.letter, value: letter)
         }
+    }
+
+    private func cancelFromEscape() {
+        // 先清掉打开状态，紧随 Esc 的组合键松开不会发出确认。
+        orbitDidClose()
+        post(.cancel)
     }
 
     private func post(_ command: OrbitKeyboardCommand, value: String? = nil) {

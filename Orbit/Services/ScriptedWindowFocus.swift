@@ -21,7 +21,7 @@ import AppKit
 import OSLog
 
 private let scriptedWindowFocusLogger = Logger(
-    subsystem: Bundle.main.bundleIdentifier ?? "app.orbit.local",
+    subsystem: Bundle.main.bundleIdentifier ?? "app.orbstone.local",
     category: "WindowSwitch"
 )
 

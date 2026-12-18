@@ -1,42 +1,45 @@
-/* Orbit — eo */
+/* Orbstone — eo */
 
 /* Menu bar */
 "statusMenu.permission.granted" = "Fulmoklavo preta";
 "statusMenu.permission.missing" = "Fulmoklavo bezonas alirpermeson";
-"statusMenu.hint.hold" = "Tenu %@ por montri Orbit";
+"statusMenu.hint.hold" = "Tenu %@ por montri Orbstone";
 "statusMenu.grantAccess" = "Malfermi agordojn de alirebleco…";
 "statusMenu.preview.missing" = "Fenestraj antaŭrigardoj bezonas permeson denove";
 "statusMenu.grantScreenRecording" = "Malfermi agordojn de ekranregistrado…";
 "statusMenu.preferences" = "Agordoj…";
-"statusMenu.quit" = "Eliri el Orbit";
+"statusMenu.quit" = "Eliri el Orbstone";
 
 /* Settings — window and permissions */
 "prefs.windowTitle" = "Agordoj";
 "prefs.tab.general" = "Ĝenerala";
 "prefs.tab.shortcuts" = "Klavkombinoj";
 "prefs.tab.appearance" = "Aspekto";
-"prefs.access.granted" = "Orbit havas alireblecan permeson";
-"prefs.access.missing" = "Orbit bezonas alireblecan permeson";
+"prefs.access.granted" = "Orbstone havas alireblecan permeson";
+"prefs.access.missing" = "Orbstone bezonas alireblecan permeson";
 "prefs.access.grant" = "Permesi…";
+"prefs.inputMonitoring.granted" = "Orbstone havas enigmonitoran permeson";
+"prefs.inputMonitoring.missing" = "Orbstone bezonas enigmonitoran permeson";
+"prefs.inputMonitoring.note" = "En Sistemaj Agordoj → Privateco kaj Sekureco → Enigmonitorado marku Orbstone";
 
 /* Settings — language */
 "prefs.group.language" = "Lingvo";
 "prefs.language.picker" = "Lingvo de la interfaco";
-"prefs.language.restartNote" = "Orbit devas rekomenci antaŭ ol la nova lingvo aperas.";
-"prefs.language.restartFailed" = "Orbit ne povis rekomenci. La kuranta versio plu funkcias — provu denove, aŭ ĉesigu kaj mem malfermu Orbit.";
-"prefs.language.restart" = "Rekomenci Orbit";
+"prefs.language.restartNote" = "Orbstone devas rekomenci antaŭ ol la nova lingvo aperas.";
+"prefs.language.restartFailed" = "Orbstone ne povis rekomenci. La kuranta versio plu funkcias — provu denove, aŭ ĉesigu kaj mem malfermu Orbstone.";
+"prefs.language.restart" = "Rekomenci Orbstone";
 "language.system" = "Sekvi la sistemon";
 
 /* Settings — ring */
 "prefs.group.ring" = "Ringo";
 "prefs.ring.order" = "Aranĝi kartojn";
-"prefs.ring.openingBehavior" = "Kiam Orbit malfermiĝas";
+"prefs.ring.openingBehavior" = "Kiam Orbstone malfermiĝas";
 "prefs.ring.order.note" = "La plej lastatempa ŝanĝcelo restas supre; la ceteraj lastatempaj aplikaĵoj estas aranĝitaj laŭnome.";
-"prefs.ring.openingBehavior.note" = "Nuligi komencas sen elekto. Rapida ŝanĝo elektas la celon je la 12-a; liberigu por tuj ŝanĝi.";
+"prefs.ring.openingBehavior.note" = "Komenci ĉe Nuligi lasas la ringon sen elekto. Rapida ŝanĝo elektas la unuan plenan fendon se vi malfermas sen sagoklavo.";
 "prefs.ring.instantOpening" = "Montri la ringon tuj";
-"prefs.ring.instantOpening.note" = "Montru la kompletan ventumilon tuj anstataŭ animi ĝin en lokon kiam Orbit malfermiĝas.";
+"prefs.ring.instantOpening.note" = "Montru la kompletan ventumilon tuj anstataŭ animi ĝin en lokon kiam Orbstone malfermiĝas.";
 "prefs.ring.showOrbitCard" = "Montri purigan karton";
-"prefs.ring.showOrbitCard.note" = "Montri Orbit kiel purigan karton por aplikaĵoj sen malfermitaj fenestroj.";
+"prefs.ring.showOrbitCard.note" = "Montri Orbstone kiel purigan karton por aplikaĵoj sen malfermitaj fenestroj.";
 
 /* Settings — summoning */
 "prefs.group.trigger" = "Alvoko";
@@ -55,6 +58,8 @@
 "prefs.appearance.cardFinish" = "Materialo de kartoj";
 "prefs.appearance.preview" = "Antaŭrigardo de karto";
 "prefs.appearance.accentColor" = "Akcentkoloro";
+"prefs.appearance.accentColor.system" = "Sistema apriora";
+"prefs.appearance.accentColor.custom" = "Propra koloro";
 
 "prefs.group.ringBackdrop" = "Fono de la ringo";
 "prefs.appearance.ringBackdrop" = "Montri fonon de la ringo";
@@ -71,23 +76,24 @@
 "prefs.preview.enabled" = "Montri fenestran antaŭrigardon";
 "prefs.preview.size" = "Grando de la antaŭrigardo";
 "prefs.preview.sizeValue" = "%d %%";
-"prefs.preview.needsRecording" = "Bezonas ekranregistran permeson. Poste rekomencu Orbit.";
+"prefs.preview.needsRecording" = "Bezonas ekranregistran permeson. Poste rekomencu Orbstone.";
 "prefs.preview.openSystemSettings" = "Malfermi Sistemajn Agordojn";
 "prefs.preview.note" = "Montras ĉiujn fenestrojn de la elektita aplikaĵo dekstre de la ringo. Bezonas ekranregistran permeson.";
 
 /* Settings — login */
 "prefs.startup.launchAtLogin" = "Lanĉi ĉe ensaluto";
 "prefs.startup.showWelcome" = "Montri bonvenpaĝon ĉe lanĉo";
-"prefs.startup.showWelcome.note" = "Memorigas kiel voki Orbit. Malŝaltu ĝin kiam vi ne plu bezonas ĝin.";
+"prefs.startup.showWelcome.note" = "Memorigas kiel voki Orbstone. Malŝaltu ĝin kiam vi ne plu bezonas ĝin.";
 
 /* Settings — shortcut reference */
 "prefs.group.cheatSheet" = "Fulmoklava resumo";
 "prefs.hint.hold" = "Tenu %@ por malfermi la ringon";
+"prefs.hint.holdAndArrow" = "Tenu %@ kaj premu sagoklavon por malfermi la ringon.";
 "prefs.hint.move" = "Sagoklavoj aŭ Tab movas inter aplikaĵoj";
 "prefs.hint.letters" = "Tajpu literon por salti al tiu aplikaĵo";
 "prefs.hint.numbers" = "Ciferklavoj 1–9 elektas aplikaĵon rekte";
 "prefs.hint.clear" = "Premu %@ por nuligi la elekton";
-"prefs.hint.release" = "Lasu la ekigan klavon por ŝalti kaj fermi";
+"prefs.hint.release" = "Liberigu la ekigan klavon aŭ premu Enter por konfirmi. Premu Esc por nuligi.";
 
 /* Modifier keys */
 "triggerKey.option" = "Option";
@@ -127,11 +133,11 @@
 "preview.empty.message" = "Ŝvebu super aŭ elektu karton por antaŭrigardi ĝiajn fenestrojn.";
 "preview.loading.title" = "Ŝargante antaŭrigardon";
 "preview.loading.message" = "Akirante la plej novan fenestran bildon.";
-"preview.orbit.title" = "Orbit funkcias";
-"preview.orbit.message" = "Orbit loĝas en la menubreto kaj ne havas fenestran antaŭrigardon.";
-"preview.orbit.hint" = "Trenu la Orbit-karton al la centro por fermi aplikaĵojn sen malfermitaj fenestroj.";
+"preview.orbit.title" = "Orbstone funkcias";
+"preview.orbit.message" = "Orbstone loĝas en la menubreto kaj ne havas fenestran antaŭrigardon.";
+"preview.orbit.hint" = "Trenu la Orbstone-karton al la centro por fermi aplikaĵojn sen malfermitaj fenestroj.";
 "preview.permission.title" = "Aliro al ekranregistrado necesas";
-"preview.permission.message" = "Permesu al Orbit en Sistemaj Agordoj montri fenestrajn antaŭrigardojn.";
+"preview.permission.message" = "Permesu al Orbstone en Sistemaj Agordoj montri fenestrajn antaŭrigardojn.";
 "preview.permission.action" = "Malfermi agordojn de ekranregistrado…";
 "preview.noWindows.title" = "Neniuj malfermitaj fenestroj";
 "preview.noWindows.message" = "Ĉi tiu aplikaĵo funkcias, sed ne havas fenestron por antaŭrigardi.";
@@ -143,7 +149,7 @@
 "accessibility.select" = "Elekti sen tuja ŝalto.";
 
 /* Onboarding */
-"onboarding.title" = "Orbit";
+"onboarding.title" = "Orbstone";
 "onboarding.description" = "Viaj kurantaj aplikaĵoj, je unu ringo.\nTenu, elektu, lasu.";
 "onboarding.start" = "Komenci";
 "onboarding.showOnLaunch" = "Montri ĉi tiun paĝon ĉe lanĉo";
@@ -154,5 +160,12 @@
 "onboarding.trigger.note" = "Option estas la defaŭlta klavo";
 
 /* Fallbacks */
-"app.orbit" = "Orbit";
+"app.orbit" = "Orbstone";
 "app.unnamed" = "Sennoma aplikaĵo";
+
+/* Settings — inline notes */
+"prefs.trigger.letterKeys.note" = "After summoning the ring, press the first letter of an app or folder name. With I/J/K/L mapping on, those four keys control directions first.";
+"prefs.trigger.numberKeys.note" = "After summoning, press 1–9 to pick a slot, numbered clockwise from the top.";
+"prefs.trigger.ijklDirections.note" = "I ↑, J ←, K ↓, L → work for summoning, navigation and ring switching; arrow keys still work.";
+"prefs.appearance.cardFinish.note" = "White, black or system controls the ring's light or dark appearance and the shortcut hint color; the glass gradient is tinted from the icon.";
+"prefs.appearance.accentColor.note" = "System follows the macOS accent color; switching back to Custom restores your previous color.";

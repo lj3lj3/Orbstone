@@ -36,7 +36,7 @@ enum CardScale: String, CaseIterable, Identifiable {
     }
 
     var iconDimension: CGFloat {
-        dimension * 0.47
+        dimension * 0.62
     }
 }
 
@@ -179,8 +179,8 @@ enum OrbitPreferences {
 
     /// 设置存放的域。测试时换成一个专用域，并在第一次用到时清空，每次都从默认值开始。
     static let storeName = isHostingUnitTests || isUITesting
-        ? "app.orbit.local.tests"
-        : (Bundle.main.bundleIdentifier ?? "app.orbit.local")
+        ? "app.orbstone.local.tests"
+        : (Bundle.main.bundleIdentifier ?? "app.orbstone.local")
 
     /// Internal so the tests can pin and inspect raw values in the same store
     /// the app reads.
@@ -194,7 +194,7 @@ enum OrbitPreferences {
 
     private static var defaults: UserDefaults { store }
 
-    /// `defaults write app.orbit.local scrimStyle dusk|blurOnly|none`
+    /// `defaults write app.orbstone.local scrimStyle dusk|blurOnly|none`
     static var scrimStyle: ScrimStyle {
         choice("scrimStyle", default: .dusk)
     }
@@ -458,6 +458,20 @@ enum OrbitPreferences {
         set { setColor(newValue, forKey: "accentColor") }
     }
 
+    static var usesSystemAccentColor: Bool {
+        get { defaults.bool(forKey: "usesSystemAccentColor") }
+        set { defaults.set(newValue, forKey: "usesSystemAccentColor") }
+    }
+
+    static var systemAccentColor: Color {
+        let color = NSColor.controlAccentColor
+        return Color(nsColor: color.usingColorSpace(.sRGB) ?? color)
+    }
+
+    static var effectiveAccentColor: Color {
+        usesSystemAccentColor ? systemAccentColor : accentColor
+    }
+
     /// 圆环背后那块圆盘要不要显示。
     ///
     /// Only the ring's own backdrop is optional. The preview panel's surface is
@@ -483,7 +497,7 @@ enum OrbitPreferences {
                 // Capture the current accent when Custom is chosen for the first
                 // time, so the visible colour does not jump during the switch.
                 if !hasCustomRingBackdropColor {
-                    setColor(accentColor, forKey: "ringBackdropColor")
+                    setColor(effectiveAccentColor, forKey: "ringBackdropColor")
                 }
             }
         }
@@ -497,7 +511,7 @@ enum OrbitPreferences {
     /// colour that works for one rarely works for the other. Falling back to
     /// the accent keeps an untouched install looking exactly as it did.
     static var ringBackdropColor: Color {
-        get { color(forKey: "ringBackdropColor") ?? accentColor }
+        get { color(forKey: "ringBackdropColor") ?? effectiveAccentColor }
         set { setColor(newValue, forKey: "ringBackdropColor") }
     }
 

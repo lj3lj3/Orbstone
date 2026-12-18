@@ -1,4 +1,23 @@
-# Orbit release notes
+# Orbstone release notes
+
+## 2.0 — 2026-12-18
+
+### Highlights
+
+- Orbstone merges the original Orbit switcher with Charmstone's fixed-slot reticle: Near and Far rings, 4–32 slots, and slots that bind an app, a folder, or stay empty.
+- Summon with `⌘⌥⌃⇧` plus an arrow key (or I/J/K/L when enabled), a long press, or the Rest-to-One trackpad gesture; releasing confirms the highlight, and the centre sphere clears it to cancel.
+- Glass cards use icon-tinted gradients with adjustable saturation, brightness, alpha and fade; card material and accent color are configurable, with per-item notes in Settings.
+- App activation follows macOS cooperative activation, so switching to apps such as VS Code is reliable; the first direction key and ring opening now happen in the same step.
+- Renamed to Orbstone (`app.orbstone.local`) with a new gem app icon, matching hollow status bar icon, and an updated System Settings privacy deep link.
+
+### Upgrading
+
+- The bundle identifier changed from `app.orbit.local`, so macOS treats Orbstone as a new app: grant Accessibility and Input Monitoring again under System Settings → Privacy & Security.
+- Existing preferences can be carried over with `defaults export app.orbit.local - > /tmp/orbstone-prefs.plist` and `defaults import app.orbstone.local /tmp/orbstone-prefs.plist`.
+
+### Verification
+
+- Unit tests and the Release build pass; the app is installed at `/Applications/Orbstone.app` with an Apple Development signature.
 
 ## 1.8.0 — 2026-11-26
 

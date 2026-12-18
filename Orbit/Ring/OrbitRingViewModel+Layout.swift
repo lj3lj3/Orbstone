@@ -24,12 +24,10 @@ extension OrbitRingViewModel {
     /// placement matters more than centring a short fan.
     private static let fanStartAngle = -Double.pi / 2
 
-    /// MRU order walks from 12 o'clock down the left side first. The direction
-    /// stays identical with and without Window Preview, so repeated keyboard
-    /// steps build one spatial memory instead of mirroring the sequence.
+    /// 固定槽位从 12 点顺时针八等分，上下左右四个正方向都有卡片居中。
     func angle(for index: Int) -> Double {
         let step = OrbitPreferences.ringStep(cardCount: layoutCount)
-        return Self.fanStartAngle - step * Double(index)
+        return Self.fanStartAngle + step * Double(index)
     }
 
     /// 开着预览时，圆环和预览各占窗口的一半，并各自停在那一半的正中间。

@@ -17,7 +17,7 @@ enum OrbitPalette {
     static let defaultBurgundy = Color(red: 0.56, green: 0.19, blue: 0.17)
 
     /// The live accent used by the ring, settings window, and previews.
-    static var burgundy: Color { OrbitPreferences.accentColor }
+    static var burgundy: Color { OrbitPreferences.effectiveAccentColor }
     /// The wash behind the fan. Follows the accent until it is set on its own.
     static var backdrop: Color { OrbitPreferences.ringBackdropColor }
     static let denim = Color(red: 0.69, green: 0.80, blue: 0.85)

@@ -1,42 +1,45 @@
-/* Orbit — da */
+/* Orbstone — da */
 
 /* Menu bar */
 "statusMenu.permission.granted" = "Genvej klar";
 "statusMenu.permission.missing" = "Genvej kræver adgang";
-"statusMenu.hint.hold" = "Hold %@ nede for at vise Orbit";
+"statusMenu.hint.hold" = "Hold %@ nede for at vise Orbstone";
 "statusMenu.grantAccess" = "Åbn Tilgængelighed …";
 "statusMenu.preview.missing" = "Vinduesoversigter kræver adgang igen";
 "statusMenu.grantScreenRecording" = "Åbn Skærmoptagelse …";
 "statusMenu.preferences" = "Indstillinger…";
-"statusMenu.quit" = "Afslut Orbit";
+"statusMenu.quit" = "Afslut Orbstone";
 
 /* Settings — window and permissions */
 "prefs.windowTitle" = "Indstillinger";
 "prefs.tab.general" = "Generelt";
 "prefs.tab.shortcuts" = "Genveje";
 "prefs.tab.appearance" = "Udseende";
-"prefs.access.granted" = "Orbit har adgang til Tilgængelighed";
-"prefs.access.missing" = "Orbit mangler adgang til Tilgængelighed";
+"prefs.access.granted" = "Orbstone har adgang til Tilgængelighed";
+"prefs.access.missing" = "Orbstone mangler adgang til Tilgængelighed";
 "prefs.access.grant" = "Tillad …";
+"prefs.inputMonitoring.granted" = "Orbstone har adgang til Inputovervågning";
+"prefs.inputMonitoring.missing" = "Orbstone mangler adgang til Inputovervågning";
+"prefs.inputMonitoring.note" = "I Systemindstillinger → Privatliv og sikkerhed → Inputovervågning skal du markere Orbstone";
 
 /* Settings — language */
 "prefs.group.language" = "Sprog";
 "prefs.language.picker" = "Grænsefladens sprog";
-"prefs.language.restartNote" = "Orbit skal genstartes, før det nye sprog vises.";
-"prefs.language.restartFailed" = "Orbit kunne ikke genstarte. Den nuværende version kører videre — prøv igen, eller afslut og åbn Orbit manuelt.";
-"prefs.language.restart" = "Genstart Orbit";
+"prefs.language.restartNote" = "Orbstone skal genstartes, før det nye sprog vises.";
+"prefs.language.restartFailed" = "Orbstone kunne ikke genstarte. Den nuværende version kører videre — prøv igen, eller afslut og åbn Orbstone manuelt.";
+"prefs.language.restart" = "Genstart Orbstone";
 "language.system" = "Følg systemet";
 
 /* Settings — ring */
 "prefs.group.ring" = "Ring";
 "prefs.ring.order" = "Arranger kort";
-"prefs.ring.openingBehavior" = "Når Orbit åbner";
+"prefs.ring.openingBehavior" = "Når Orbstone åbner";
 "prefs.ring.order.note" = "Det seneste skiftemål bliver øverst; resten af de seneste apps sorteres efter navn.";
-"prefs.ring.openingBehavior.note" = "Annuller starter uden valg. Hurtigt skift vælger målet ved klokken 12; slip for at skifte straks.";
+"prefs.ring.openingBehavior.note" = "Start ved Annuller lader intet være valgt. Hurtigt skift vælger den første udfyldte plads, når ringen åbnes uden en piletast.";
 "prefs.ring.instantOpening" = "Vis ringen med det samme";
-"prefs.ring.instantOpening.note" = "Vis den komplette vifte med det samme i stedet for at animere den på plads, når Orbit åbnes.";
+"prefs.ring.instantOpening.note" = "Vis den komplette vifte med det samme i stedet for at animere den på plads, når Orbstone åbnes.";
 "prefs.ring.showOrbitCard" = "Vis oprydningskort";
-"prefs.ring.showOrbitCard.note" = "Vis Orbit som et ryddekort til apps uden åbne vinduer.";
+"prefs.ring.showOrbitCard.note" = "Vis Orbstone som et ryddekort til apps uden åbne vinduer.";
 
 /* Settings — summoning */
 "prefs.group.trigger" = "Fremkaldelse";
@@ -55,6 +58,8 @@
 "prefs.appearance.cardFinish" = "Kortmateriale";
 "prefs.appearance.preview" = "Kortforhåndsvisning";
 "prefs.appearance.accentColor" = "Accentfarve";
+"prefs.appearance.accentColor.system" = "Systemstandard";
+"prefs.appearance.accentColor.custom" = "Brugerdefineret farve";
 
 "prefs.group.ringBackdrop" = "Ringbaggrund";
 "prefs.appearance.ringBackdrop" = "Vis ringbaggrund";
@@ -71,23 +76,24 @@
 "prefs.preview.enabled" = "Vis vinduesvisning";
 "prefs.preview.size" = "Forhåndsvisningens størrelse";
 "prefs.preview.sizeValue" = "%d %%";
-"prefs.preview.needsRecording" = "Kræver tilladelse til skærmoptagelse. Genstart Orbit bagefter.";
+"prefs.preview.needsRecording" = "Kræver tilladelse til skærmoptagelse. Genstart Orbstone bagefter.";
 "prefs.preview.openSystemSettings" = "Åbn Systemindstillinger";
 "prefs.preview.note" = "Viser alle vinduer for den valgte app til højre for ringen. Kræver tilladelse til skærmoptagelse.";
 
 /* Settings — login */
 "prefs.startup.launchAtLogin" = "Start ved login";
 "prefs.startup.showWelcome" = "Vis velkomstsiden ved start";
-"prefs.startup.showWelcome.note" = "Minder om, hvordan Orbit kaldes frem. Slå den fra, når du ikke behøver den.";
+"prefs.startup.showWelcome.note" = "Minder om, hvordan Orbstone kaldes frem. Slå den fra, når du ikke behøver den.";
 
 /* Settings — shortcut reference */
 "prefs.group.cheatSheet" = "Genvejsoversigt";
 "prefs.hint.hold" = "Hold %@ nede for at åbne ringen";
+"prefs.hint.holdAndArrow" = "Hold %@ nede, og tryk på en piletast for at åbne ringen.";
 "prefs.hint.move" = "Piletaster eller tabulator skifter mellem apps";
 "prefs.hint.letters" = "Tryk på et bogstav for at springe til appen";
 "prefs.hint.numbers" = "Taltasterne 1–9 vælger en app direkte";
 "prefs.hint.clear" = "Tryk på %@ for at fjerne markeringen";
-"prefs.hint.release" = "Slip udløsertasten for at skifte og lukke";
+"prefs.hint.release" = "Slip udløsertasten, eller tryk på Enter for at bekræfte. Tryk på Esc for at annullere.";
 
 /* Modifier keys */
 "triggerKey.option" = "Option";
@@ -127,11 +133,11 @@
 "preview.empty.message" = "Hold markøren over eller vælg et kort for at se vinduerne.";
 "preview.loading.title" = "Indlæser forhåndsvisning";
 "preview.loading.message" = "Henter det nyeste vinduesbillede.";
-"preview.orbit.title" = "Orbit kører";
-"preview.orbit.message" = "Orbit ligger i menulinjen og har ingen vinduesforhåndsvisning.";
-"preview.orbit.hint" = "Træk Orbit-kortet til midten for at lukke apps uden åbne vinduer.";
+"preview.orbit.title" = "Orbstone kører";
+"preview.orbit.message" = "Orbstone ligger i menulinjen og har ingen vinduesforhåndsvisning.";
+"preview.orbit.hint" = "Træk Orbstone-kortet til midten for at lukke apps uden åbne vinduer.";
 "preview.permission.title" = "Adgang til skærmoptagelse kræves";
-"preview.permission.message" = "Tillad Orbit i Systemindstillinger for at vise forhåndsvisninger af vinduer.";
+"preview.permission.message" = "Tillad Orbstone i Systemindstillinger for at vise forhåndsvisninger af vinduer.";
 "preview.permission.action" = "Åbn indstillinger for skærmoptagelse…";
 "preview.noWindows.title" = "Ingen åbne vinduer";
 "preview.noWindows.message" = "Denne app kører, men har ingen vinduer at forhåndsvise.";
@@ -143,7 +149,7 @@
 "accessibility.select" = "Vælg uden at skifte.";
 
 /* Onboarding */
-"onboarding.title" = "Orbit";
+"onboarding.title" = "Orbstone";
 "onboarding.description" = "Dine åbne apps i én ring.\nHold, vælg, slip.";
 "onboarding.start" = "Kom i gang";
 "onboarding.showOnLaunch" = "Vis denne side ved start";
@@ -154,5 +160,12 @@
 "onboarding.trigger.note" = "Option er standardtasten";
 
 /* Fallbacks */
-"app.orbit" = "Orbit";
+"app.orbit" = "Orbstone";
 "app.unnamed" = "Unavngivet app";
+
+/* Settings — inline notes */
+"prefs.trigger.letterKeys.note" = "After summoning the ring, press the first letter of an app or folder name. With I/J/K/L mapping on, those four keys control directions first.";
+"prefs.trigger.numberKeys.note" = "After summoning, press 1–9 to pick a slot, numbered clockwise from the top.";
+"prefs.trigger.ijklDirections.note" = "I ↑, J ←, K ↓, L → work for summoning, navigation and ring switching; arrow keys still work.";
+"prefs.appearance.cardFinish.note" = "White, black or system controls the ring's light or dark appearance and the shortcut hint color; the glass gradient is tinted from the icon.";
+"prefs.appearance.accentColor.note" = "System follows the macOS accent color; switching back to Custom restores your previous color.";

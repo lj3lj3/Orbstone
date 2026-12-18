@@ -36,9 +36,22 @@ struct OrbitRingView: View {
     /// card still travelling after the window is due to go, and a cancel has to
     /// feel immediate.
     private func deployDelay(for index: Int) -> Double {
-        model.opensInstantly || model.isCollapsing
-            ? 0
-            : OrbitPreferences.deployDelay(forCard: index, of: model.apps.count)
+        guard !model.opensInstantly, !model.isCollapsing else { return 0 }
+        /* 换批收起时把错开顺序倒过来，消失正好是出现的反向 */
+        let order = model.isRingFolding ? model.apps.count - 1 - index : index
+        let count = model.apps.count
+        return model.isRingSwapping
+            ? OrbitPreferences.ringSwapDelay(forCard: order, of: count)
+            : OrbitPreferences.deployDelay(forCard: order, of: count)
+    }
+
+    /// 换批期间用更短的曲线，让收起与展开紧跟彼此、不留空环。
+    private func cardAnimation(for index: Int) -> Animation? {
+        guard !model.opensInstantly, !model.isCollapsing else { return nil }
+        let delay = deployDelay(for: index)
+        return model.isRingSwapping
+            ? .easeInOut(duration: OrbitPreferences.ringSwapCardDuration).delay(delay)
+            : OrbitPreferences.deployCardSpring.delay(delay)
     }
 
     /// Two equal halves rather than an HStack sized by its contents. The ring
@@ -72,45 +85,7 @@ struct OrbitRingView: View {
         let hub = CGPoint(x: model.canvasSize / 2, y: model.canvasSize / 2)
 
         return ZStack {
-            if model.showsBackdrop {
-                OrbitRingBackdrop(
-                    radius: model.ringRadius,
-                    thickness: OrbitPreferences.ringTrackThickness,
-                    arc: model.backdropArc,
-                    tint: OrbitPalette.backdropOnDusk
-                )
-                .position(hub)
-                .opacity(deployProgress)
-                .animation(
-                    model.deployAnimation(OrbitPreferences.deployBackdropFade),
-                    value: deployProgress
-                )
-                .zIndex(-2)
-            }
-
-            // 虚线是笔，不是气氛，所以它跟 accent 走 —— Welcome 那条轨道用的
-            // 也是 accent。跟着 backdrop 开关一起收：把柔光关掉的人要的是光秃
-            // 的扇面，不是换一件新装饰。
-            //
-            // 用 `accentOnDusk` 而不是 `accent(on:)`：这根线落在 scrim 上，而
-            // scrim 两个主题下都是暖影，所以决定它多亮的是那块地，不是系统主题。
-            if model.showsBackdrop {
-                OrbitTrail(
-                    radius: model.orbitTrailRadius,
-                    arc: model.backdropArc,
-                    stops: model.apps.indices.map { model.angle(for: $0) },
-                    selectedStop: model.selectedIndex,
-                    tint: OrbitPalette.accentOnDusk,
-                    progress: deployProgress
-                )
-                .position(hub)
-                .animation(
-                    model.deployAnimation(OrbitPreferences.deployTrailSpring),
-                    value: deployProgress
-                )
-                .zIndex(-1)
-            }
-
+            /* 只展示固定配置的卡片组成圆环，不再画大背景与内侧槽位 */
             ForEach(Array(model.apps.enumerated()), id: \.element.id) { index, app in
                 let basePosition = model.position(for: index)
                 OrbitAppCard(
@@ -124,7 +99,6 @@ struct OrbitRingView: View {
                     isVanishing: model.departingAppIDs.contains(app.id),
                     dragOffset: model.draggedAppID == app.id ? model.dragOffset : .zero,
                     onSelect: { model.select(app) },
-                    onHoverSelect: { model.selectFromHover(app) },
                     onDragChanged: { offset in
                         if model.draggedAppID != app.id {
                             model.beginAppDrag(app)
@@ -144,13 +118,9 @@ struct OrbitRingView: View {
                 )
                 .equatable()
                 // 卡片是从中心甩出去的，收的时候原路收回去。
-                .position(deployed(basePosition, from: hub))
-                .scaleEffect(0.55 + 0.45 * deployProgress)
+                .position(basePosition)
                 .opacity(deployProgress)
-                .animation(
-                    model.deployAnimation(OrbitPreferences.deployCardSpring.delay(deployDelay(for: index))),
-                    value: deployProgress
-                )
+                .animation(cardAnimation(for: index), value: deployProgress)
                 // A lifted card must never slide underneath its neighbours.
                 .zIndex(model.draggedAppID == app.id ? 2 : (model.selectedID == app.id ? 1 : 0))
             }
@@ -168,7 +138,6 @@ struct OrbitRingView: View {
             )
             .position(hub)
             // 星芯先亮起来，卡片才从它里面飞出去 —— 光源不能比被照亮的东西晚到。
-            .scaleEffect(0.7 + 0.3 * deployProgress)
             .opacity(deployProgress)
             .animation(
                 model.deployAnimation(OrbitPreferences.deployHubSpring),
@@ -184,12 +153,4 @@ struct OrbitRingView: View {
         .animation(.spring(response: 0.26, dampingFraction: 0.8), value: model.centerMode)
     }
 
-    /// 卡片在展开途中该待的位置：从中心一路走到它在环上的家。
-    private func deployed(_ destination: CGPoint, from hub: CGPoint) -> CGPoint {
-        let t = CGFloat(deployProgress)
-        return CGPoint(
-            x: hub.x + (destination.x - hub.x) * t,
-            y: hub.y + (destination.y - hub.y) * t
-        )
-    }
 }

@@ -1,42 +1,45 @@
-/* Orbit — ru */
+/* Orbstone — ru */
 
 /* Menu bar */
 "statusMenu.permission.granted" = "Сочетание готово";
 "statusMenu.permission.missing" = "Сочетанию нужен доступ";
-"statusMenu.hint.hold" = "Удерживайте %@, чтобы показать Orbit";
+"statusMenu.hint.hold" = "Удерживайте %@, чтобы показать Orbstone";
 "statusMenu.grantAccess" = "Открыть настройки универсального доступа…";
 "statusMenu.preview.missing" = "Просмотрам окон снова нужен доступ";
 "statusMenu.grantScreenRecording" = "Открыть настройки записи экрана…";
 "statusMenu.preferences" = "Настройки…";
-"statusMenu.quit" = "Выйти из Orbit";
+"statusMenu.quit" = "Выйти из Orbstone";
 
 /* Settings — window and permissions */
 "prefs.windowTitle" = "Настройки";
 "prefs.tab.general" = "Основные";
 "prefs.tab.shortcuts" = "Сочетания клавиш";
 "prefs.tab.appearance" = "Внешний вид";
-"prefs.access.granted" = "У Orbit есть доступ к универсальному доступу";
-"prefs.access.missing" = "Orbit нужен доступ к универсальному доступу";
+"prefs.access.granted" = "У Orbstone есть доступ к универсальному доступу";
+"prefs.access.missing" = "Orbstone нужен доступ к универсальному доступу";
 "prefs.access.grant" = "Разрешить…";
+"prefs.inputMonitoring.granted" = "У Orbstone есть доступ к мониторингу ввода";
+"prefs.inputMonitoring.missing" = "Orbstone нужен доступ к мониторингу ввода";
+"prefs.inputMonitoring.note" = "В Системных настройках → Конфиденциальность и безопасность → Мониторинг ввода включите Orbstone";
 
 /* Settings — language */
 "prefs.group.language" = "Язык";
 "prefs.language.picker" = "Язык интерфейса";
-"prefs.language.restartNote" = "Чтобы новый язык вступил в силу, перезапустите Orbit.";
-"prefs.language.restartFailed" = "Не удалось перезапустить Orbit. Текущая копия продолжает работать — попробуйте ещё раз или завершите и откройте Orbit вручную.";
-"prefs.language.restart" = "Перезапустить Orbit";
+"prefs.language.restartNote" = "Чтобы новый язык вступил в силу, перезапустите Orbstone.";
+"prefs.language.restartFailed" = "Не удалось перезапустить Orbstone. Текущая копия продолжает работать — попробуйте ещё раз или завершите и откройте Orbstone вручную.";
+"prefs.language.restart" = "Перезапустить Orbstone";
 "language.system" = "Как в системе";
 
 /* Settings — ring */
 "prefs.group.ring" = "Кольцо";
 "prefs.ring.order" = "Расположение карточек";
-"prefs.ring.openingBehavior" = "При открытии Orbit";
+"prefs.ring.openingBehavior" = "При открытии Orbstone";
 "prefs.ring.order.note" = "Последняя цель переключения остаётся сверху, остальные недавние приложения сортируются по имени.";
-"prefs.ring.openingBehavior.note" = "Отмена запускает без выбора. Быстрое переключение выбирает цель на 12 часах; отпустите клавишу для перехода.";
+"prefs.ring.openingBehavior.note" = "Отмена открывает кольцо без выбора. Быстрое переключение выбирает первый занятый слот при открытии без стрелки.";
 "prefs.ring.instantOpening" = "Показывать кольцо сразу";
-"prefs.ring.instantOpening.note" = "При открытии Orbit сразу показывать полный веер вместо анимации раскрытия.";
+"prefs.ring.instantOpening.note" = "При открытии Orbstone сразу показывать полный веер вместо анимации раскрытия.";
 "prefs.ring.showOrbitCard" = "Показывать карточку очистки";
-"prefs.ring.showOrbitCard.note" = "Показывать Orbit как карточку для закрытия приложений без открытых окон.";
+"prefs.ring.showOrbitCard.note" = "Показывать Orbstone как карточку для закрытия приложений без открытых окон.";
 
 /* Settings — summoning */
 "prefs.group.trigger" = "Вызов";
@@ -55,6 +58,8 @@
 "prefs.appearance.cardFinish" = "Материал карточек";
 "prefs.appearance.preview" = "Предпросмотр карточки";
 "prefs.appearance.accentColor" = "Цвет акцента";
+"prefs.appearance.accentColor.system" = "Системный цвет";
+"prefs.appearance.accentColor.custom" = "Свой цвет";
 
 "prefs.group.ringBackdrop" = "Фон кольца";
 "prefs.appearance.ringBackdrop" = "Показывать фон кольца";
@@ -71,23 +76,24 @@
 "prefs.preview.enabled" = "Показывать предпросмотр окон";
 "prefs.preview.size" = "Размер предпросмотра";
 "prefs.preview.sizeValue" = "%d %%";
-"prefs.preview.needsRecording" = "Требуется разрешение на запись экрана. После выдачи перезапустите Orbit.";
+"prefs.preview.needsRecording" = "Требуется разрешение на запись экрана. После выдачи перезапустите Orbstone.";
 "prefs.preview.openSystemSettings" = "Открыть Системные настройки";
 "prefs.preview.note" = "Показывает все окна выбранного приложения справа от кольца. Требуется разрешение на запись экрана.";
 
 /* Settings — login */
 "prefs.startup.launchAtLogin" = "Запуск при входе";
 "prefs.startup.showWelcome" = "Показывать страницу приветствия при запуске";
-"prefs.startup.showWelcome.note" = "Напоминает, как вызвать Orbit. Выключите, когда она больше не нужна.";
+"prefs.startup.showWelcome.note" = "Напоминает, как вызвать Orbstone. Выключите, когда она больше не нужна.";
 
 /* Settings — shortcut reference */
 "prefs.group.cheatSheet" = "Памятка по сочетаниям";
 "prefs.hint.hold" = "Удерживайте %@, чтобы открыть кольцо";
+"prefs.hint.holdAndArrow" = "Удерживая %@, нажмите клавишу со стрелкой, чтобы открыть кольцо.";
 "prefs.hint.move" = "Стрелки или Tab переключают приложения";
 "prefs.hint.letters" = "Буква переводит к нужному приложению";
 "prefs.hint.numbers" = "Клавиши 1–9 выбирают приложение напрямую";
 "prefs.hint.clear" = "Нажмите %@, чтобы снять выбор";
-"prefs.hint.release" = "Отпустите клавишу, чтобы переключиться и закрыть";
+"prefs.hint.release" = "Отпустите клавишу вызова или нажмите Enter для подтверждения. Нажмите Esc для отмены.";
 
 /* Modifier keys */
 "triggerKey.option" = "Option";
@@ -127,11 +133,11 @@
 "preview.empty.message" = "Наведите указатель на карточку или выберите её, чтобы просмотреть её окна.";
 "preview.loading.title" = "Загрузка предпросмотра";
 "preview.loading.message" = "Получаем последнее изображение окна.";
-"preview.orbit.title" = "Orbit запущен";
-"preview.orbit.message" = "Orbit находится в строке меню и не имеет предпросмотра окна.";
-"preview.orbit.hint" = "Перетащите карточку Orbit в центр, чтобы закрыть приложения без открытых окон.";
+"preview.orbit.title" = "Orbstone запущен";
+"preview.orbit.message" = "Orbstone находится в строке меню и не имеет предпросмотра окна.";
+"preview.orbit.hint" = "Перетащите карточку Orbstone в центр, чтобы закрыть приложения без открытых окон.";
 "preview.permission.title" = "Требуется запись экрана";
-"preview.permission.message" = "Разрешите Orbit запись экрана в системных настройках, чтобы показывать окна.";
+"preview.permission.message" = "Разрешите Orbstone запись экрана в системных настройках, чтобы показывать окна.";
 "preview.permission.action" = "Открыть настройки записи экрана…";
 "preview.noWindows.title" = "Нет открытых окон";
 "preview.noWindows.message" = "Приложение запущено, но в нём нет окна для предпросмотра.";
@@ -143,7 +149,7 @@
 "accessibility.select" = "Выбрать без переключения.";
 
 /* Onboarding */
-"onboarding.title" = "Orbit";
+"onboarding.title" = "Orbstone";
 "onboarding.description" = "Все запущенные приложения — в одном кольце.\nЗажмите, выберите, отпустите.";
 "onboarding.start" = "Начать";
 "onboarding.showOnLaunch" = "Показывать эту страницу при запуске";
@@ -154,5 +160,12 @@
 "onboarding.trigger.note" = "Option — клавиша запуска по умолчанию";
 
 /* Fallbacks */
-"app.orbit" = "Orbit";
+"app.orbit" = "Orbstone";
 "app.unnamed" = "Приложение без имени";
+
+/* Settings — inline notes */
+"prefs.trigger.letterKeys.note" = "After summoning the ring, press the first letter of an app or folder name. With I/J/K/L mapping on, those four keys control directions first.";
+"prefs.trigger.numberKeys.note" = "After summoning, press 1–9 to pick a slot, numbered clockwise from the top.";
+"prefs.trigger.ijklDirections.note" = "I ↑, J ←, K ↓, L → work for summoning, navigation and ring switching; arrow keys still work.";
+"prefs.appearance.cardFinish.note" = "White, black or system controls the ring's light or dark appearance and the shortcut hint color; the glass gradient is tinted from the icon.";
+"prefs.appearance.accentColor.note" = "System follows the macOS accent color; switching back to Custom restores your previous color.";

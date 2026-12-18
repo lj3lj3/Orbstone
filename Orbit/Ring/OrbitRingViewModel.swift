@@ -35,7 +35,20 @@ enum OrbitPreviewState: Equatable {
 @Observable
 final class OrbitRingViewModel {
     private(set) var apps: [AppRecord]
-    var selectedID: String?
+    /// 选中变化要通知 AppKit 玻璃层同步 tint，颜色高亮才不会与图标脱节。
+    private(set) var selectedID: String? {
+        didSet {
+            unselectedSlotIndex = nil
+            let index = selectedID.flatMap { id in apps.firstIndex(where: { $0.id == id }) } ?? -1
+            NotificationCenter.default.post(
+                name: .orbitSelectionChanged,
+                object: nil,
+                userInfo: ["index": index]
+            )
+        }
+    }
+    /// 指向空槽时保持方向位置，便于继续导航和切换近远环。
+    private var unselectedSlotIndex: Int?
     var draggedAppID: String?
     var dragOffset: CGSize = .zero
     var dragOverCenter = false
@@ -65,7 +78,7 @@ final class OrbitRingViewModel {
     var onCancel: (() -> Void)?
     /// Second argument is the window to switch to, when one was picked.
     @ObservationIgnored
-    var onActivate: ((AppRecord, WindowTarget?) -> Void)?
+    var onActivate: ((AppRecord) -> Void)?
 
     @ObservationIgnored
     private var fileTrashTask: DispatchWorkItem?
@@ -88,6 +101,8 @@ final class OrbitRingViewModel {
     /// pointer does not become selected just because the panel appeared there.
     @ObservationIgnored
     private var hoverAnchor: CGPoint?
+    @ObservationIgnored private var lastPointerLocation: CGPoint?
+    @ObservationIgnored private var pendingPointerDisplacement: CGPoint?
     /// Where the selection stood when it was cleared, so arrowing again picks
     /// up from there instead of starting over.
     @ObservationIgnored
@@ -124,7 +139,7 @@ final class OrbitRingViewModel {
     /// 扇面此刻该不该是展开的。窗口出现之后才展开，收起时合拢；直接显示扇形时一出现
     /// 就是展开的。圆环和召唤层各自用它，所以两边永远同进同退。
     func isDeployed(hasAppeared: Bool) -> Bool {
-        !isCollapsing && (opensInstantly || hasAppeared)
+        !isCollapsing && !isRingFolding && (opensInstantly || hasAppeared)
     }
 
     /// 展开和收起用的动画。「直接显示扇形」只跳过展开；收起永远播，因为它是取消时
@@ -191,11 +206,13 @@ final class OrbitRingViewModel {
         // an initial `onHover` as soon as the panel appears, even though the
         // user has not moved the pointer. Treat that first location as an
         // anchor so the opening state remains whatever it opened as.
-        self.hoverAnchor = NSEvent.mouseLocation
+        let cursor = NSEvent.mouseLocation
+        self.hoverAnchor = cursor
+        self.lastPointerLocation = cursor
 
         // 只认真的在环上的卡片：预选一个被截断掉的应用，会让中心显示确认态，
         // 松手却什么都切不过去。
-        if let preselecting, self.apps.contains(where: { $0.id == preselecting }) {
+        if let preselecting, self.apps.contains(where: { $0.id == preselecting && !$0.isEmptySlot }) {
             self.selectedID = preselecting
         }
     }
@@ -225,7 +242,8 @@ final class OrbitRingViewModel {
 
     /// 规则本身。Quick switch 在环建出来之前就要用它决定预选谁。
     static func entryCardID(in apps: [AppRecord]) -> String? {
-        (apps.first(where: { !$0.isOrbit }) ?? apps.first)?.id
+        let occupied = apps.filter { !$0.isEmptySlot }
+        return (occupied.first(where: { !$0.isOrbit }) ?? occupied.first)?.id
     }
 
     var centerMode: OrbitCenterMode {
@@ -254,21 +272,233 @@ final class OrbitRingViewModel {
         selectedID = app.id
     }
 
-    /// Hovering re-selects a card, which would undo an explicit deselect or
-    /// select a card as soon as the ring opens under a stationary cursor.
-    /// Ignore hover until the pointer actually moves away from the anchor.
-    func selectFromHover(_ app: AppRecord) {
-        if let anchor = hoverAnchor {
-            let now = NSEvent.mouseLocation
-            guard hypot(now.x - anchor.x, now.y - anchor.y) > 4 else { return }
+    /// 当前展示的环，以及换批动画是否正在进行。
+    private(set) var activeRing: CharmstoneRing = .near
+    private(set) var isSwitchingRing = false
+    /// 换批折叠位；与 isCollapsing 共用原有的 deployProgress 展开/收起动画。
+    private(set) var isRingFolding = false
+    /// 整段换批动画期间为 true，SwiftUI 卡片层据此用更紧的换批曲线。
+    private(set) var isRingSwapping = false
+    /// 换批期间收到的方向键，按原序暂存，落定后补发，快速连按不丢键。
+    private var pendingArrows: [CharmstoneArrow] = []
+    @ObservationIgnored private var trackpadRadialSample: (distance: CGFloat, farBoundary: CGFloat)?
+    @ObservationIgnored private lazy var trackpadRingEdges: (inner: CGFloat, outer: CGFloat) = {
+        let card = OrbitPreferences.cardScale
+        let radius = ringRadius
+        let padding = CharmstoneConfig.radialEdgePadding // 设置页「径向边界余量」滑块
+        // 卡片跟随环的角度。外边界盖住卡片外角，内边界留在卡片与圆心之间。
+        return (
+            inner: max(0, radius - card.height / 2 - padding),
+            outer: hypot(radius + card.height / 2, card.dimension / 2) + padding
+        )
+    }()
+    /// 动画期间只保留手指当前要求的环，落定后兑现。
+    private var pendingTrackpadSwitch: (ring: CharmstoneRing, displacement: CGPoint)?
+    /// 换环过程中松开键盘或触控板，等新环选中后再确认。
+    private var triggerReleasePending = false
+
+    /// 方向键相对当前高亮位置起作用：切线方向的键沿环换一张，径向的键管近远环与对面跳转。
+    func handleArrow(_ arrow: CharmstoneArrow) {
+        guard !isCollapsing, !apps.isEmpty, apps.count % 4 == 0 else { return }
+        /* 换批动画期间不丢键，先按原序存下来，落定后逐条补发 */
+        if isSwitchingRing {
+            if pendingArrows.count < apps.count { pendingArrows.append(arrow) }
+            return
         }
-        select(app)
+        // 方向键取得选择权，光标要真正移开才重新选扇区。
+        hoverAnchor = NSEvent.mouseLocation
+        let count = apps.count
+        let quarter = count / 4
+        guard let current = selectedIndex ?? unselectedSlotIndex, apps.indices.contains(current) else {
+            resumeIndex = nil
+            selectSlot(at: arrow.quarter * quarter)
+            return
+        }
+
+        /* 卡片角度来自固定等分环，0 为 3 点方向且顺时针增长 */
+        let theta = angle(for: current)
+        /* 顺时针切线决定沿环走一格是加一还是减一 */
+        let clockwiseX = -sin(theta)
+        let clockwiseY = cos(theta)
+        /* 径向由卡片指向环外，用于分辨朝外的键与指向对面的键 */
+        let radialX = cos(theta)
+        let radialY = sin(theta)
+        let vector = arrow.screenVector
+        let along = clockwiseX * vector.x + clockwiseY * vector.y
+        let across = radialX * vector.x + radialY * vector.y
+
+        /* 每个正方向领着顺时针接下来的四分之一段，对角线归属起点那一侧 */
+        let side = Int((Double(current) / Double(quarter)).rounded(.towardZero)) % 4
+        let tangentKeysAreVertical = side == 1 || side == 3
+        let isTangentKey = tangentKeysAreVertical == arrow.isVertical
+
+        if isTangentKey {
+            let step = along >= 0 ? 1 : -1
+            resumeIndex = nil
+            moveSelection(from: current, step: step)
+            return
+        }
+
+        /* 近远环切换只在四个正方向的卡片上生效，对角线槽位不切环 */
+        let isCardinal = current % quarter == 0
+        if !isCardinal {
+            let step = along >= 0 ? 1 : -1
+            resumeIndex = nil
+            moveSelection(from: current, step: step)
+            return
+        }
+
+        if across > 0 {
+            /* 朝环外即与当前卡片同方向：近环再按一次换成远环 */
+            if activeRing == .near {
+                beginRingSwitch(to: .far, selecting: current)
+            }
+            return
+        }
+        /* 朝环内即对面方向：远环必须先回近环，不能直接跳到对面 */
+        if activeRing == .far {
+            beginRingSwitch(to: .near, selecting: current)
+            return
+        }
+        resumeIndex = nil
+        selectSlot(at: (current + count / 2) % count)
+    }
+
+    func trackpadMoved(displacement: CGPoint) {
+        let distance = hypot(displacement.x, displacement.y)
+        let edges = trackpadRingEdges
+        guard let previous = trackpadRadialSample else {
+            // 居中唤出时，鼠标可能已经在环外。只有进一步向外移动才切换。
+            let farBoundary = distance >= edges.outer ? distance + 24 : edges.outer
+            trackpadRadialSample = (distance, farBoundary)
+            return
+        }
+        let farBoundary = distance < edges.outer ? edges.outer : previous.farBoundary
+        trackpadRadialSample = (distance, farBoundary)
+        if previous.distance < farBoundary && distance >= farBoundary {
+            switchRingFromTrackpad(to: .far, displacement: displacement)
+        } else if previous.distance > edges.inner && distance <= edges.inner {
+            switchRingFromTrackpad(to: .near, displacement: displacement)
+        }
+    }
+
+    private func switchRingFromTrackpad(to ring: CharmstoneRing, displacement: CGPoint) {
+        guard !isCollapsing, !gestureOwnsRing, !apps.isEmpty else { return }
+        if isSwitchingRing {
+            pendingTrackpadSwitch = (ring, displacement)
+            return
+        }
+        guard activeRing != ring else { return }
+        // 保留当前槽位。没有高亮时，以手指移动方向选择最近的槽位。
+        let index = selectedIndex ?? sectorIndex(for: displacement) ?? 0
+        beginRingSwitch(to: ring, selecting: index)
+    }
+
+    /// 发起换批：旧卡片收起、换一批新卡片再展开，而不是原地替换图标。
+    private func beginRingSwitch(to ring: CharmstoneRing, selecting index: Int) {
+        isSwitchingRing = true
+        isRingSwapping = true
+        /* 旧一批卡片先沿来时的路收回中心，复用原有的收起动画 */
+        isRingFolding = true
+        NotificationCenter.default.post(
+            name: .orbitRingChanged,
+            object: self,
+            userInfo: ["ring": ring.rawValue, "index": index]
+        )
+    }
+
+    /// 换批动画被窗口撤掉时解除等待，避免模型一直停在换批中。
+    func cancelRingSwitch() {
+        isSwitchingRing = false
+        isRingFolding = false
+        isRingSwapping = false
+        pendingArrows.removeAll()
+        pendingTrackpadSwitch = nil
+        pendingPointerDisplacement = nil
+        triggerReleasePending = false
+    }
+
+    /// 整段换批落定之后解除等待，并按原序补发期间收到的方向键。
+    func finishRingSwitch() {
+        isSwitchingRing = false
+        isRingSwapping = false
+        if let displacement = pendingPointerDisplacement {
+            pendingPointerDisplacement = nil
+            selectPointerSector(displacement)
+        }
+        let replay = pendingArrows
+        pendingArrows.removeAll()
+        for arrow in replay { handleArrow(arrow) }
+        if let request = pendingTrackpadSwitch {
+            pendingTrackpadSwitch = nil
+            switchRingFromTrackpad(to: request.ring, displacement: request.displacement)
+        }
+        if triggerReleasePending { triggerReleased() }
+    }
+
+    /// 旧卡片淡出之后真正换数据，由窗口控制器在换批动画中点调用。
+    func applyRingSwitch(to ring: CharmstoneRing, selecting index: Int) {
+        /* 复用 finishDeparture 的做法：换 apps 时带一次 spring，卡片是补位而不是闪现 */
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            activeRing = ring
+            apps = Array(CharmstoneConfig.fixedApps(ring: ring).prefix(layoutCount))
+            previews = []
+            previewState = .idle
+            selectedWindowIndex = 0
+            /* 放开折叠位，deployProgress 从 0 回到 1，逐张展开新一批卡片 */
+            isRingFolding = false
+        }
+        resumeIndex = nil
+        selectSlot(at: index)
+    }
+
+    private func sectorIndex(for displacement: CGPoint) -> Int? {
+        // 圆心附近的微小移动没有明确方向。
+        guard layoutCount > 0, hypot(displacement.x, displacement.y) > 8 else { return nil }
+        let clockwiseAngle = atan2(Double(displacement.x), Double(displacement.y))
+        let offset = Int((clockwiseAngle / OrbitPreferences.ringStep(cardCount: layoutCount)).rounded())
+        let index = (offset + layoutCount) % layoutCount
+        return apps.indices.contains(index) ? index : nil
+    }
+
+    /// 每张卡片占据以它为中线的扇区，悬停只看方向。
+    func selectFromPointer(at cursor: CGPoint, displacement: CGPoint) {
+        guard !isCollapsing, !gestureOwnsRing, !triggerReleasePending, lastPointerLocation != cursor else { return }
+        lastPointerLocation = cursor
+        if let anchor = hoverAnchor {
+            guard hypot(cursor.x - anchor.x, cursor.y - anchor.y) > 4 else { return }
+        }
+        if isSwitchingRing {
+            pendingPointerDisplacement = displacement
+            return
+        }
+        selectPointerSector(displacement)
+    }
+
+    private func selectPointerSector(_ displacement: CGPoint) {
+        guard !gestureOwnsRing else { return }
+        /* 中心球形区不指向任何扇区：清掉高亮，松开触发键就走取消 */
+        guard hypot(displacement.x, displacement.y) > OrbitPreferences.centerRadius else {
+            guard selectedID != nil || unselectedSlotIndex != nil else { return }
+            resumeIndex = nil
+            selectedID = nil
+            return
+        }
+        guard let index = sectorIndex(for: displacement),
+              index != unselectedSlotIndex, apps[index].id != selectedID else { return }
+        let app = apps[index]
+        if app.isEmptySlot {
+            resumeIndex = nil
+            selectSlot(at: index)
+        } else {
+            select(app)
+        }
     }
 
     /// Reloads thumbnails for whatever is selected. Cancelling the previous
     /// call is what keeps a fast hover sweep from queueing captures.
     func loadPreviews() async {
-        guard showsPreview, let app = selectedApp else {
+        guard showsPreview, let app = selectedApp, app.folderURL == nil else {
             previews = []
             previewState = .idle
             return
@@ -346,31 +576,6 @@ final class OrbitRingViewModel {
         selectedWindowIndex = (selectedWindowIndex + step + previews.count) % previews.count
     }
 
-    /// The window the arrow keys landed on, if the app had any to choose
-    /// between.
-    var selectedWindowTarget: WindowTarget? {
-        if previews.indices.contains(selectedWindowIndex) {
-            return previews[selectedWindowIndex].target
-        }
-        guard let selectedApp, !selectedApp.isOrbit else { return nil }
-        // 截图量出来的空白窗（比如微信那扇什么都不画的壳）对每个应用都要躲开，
-        // 不只是当前应用 —— 松手比截图快的时候，这里就是唯一的判断。
-        let knownBlank = WindowPreviewService.shared.knownBlankWindows
-        return Self.windowTargetWithoutCapture(
-            for: selectedApp,
-            currentWindow: currentWindow,
-            preferredCurrentAppWindow: preferredCurrentAppWindow,
-            recentWindowIDs: AppActivationHistory.shared.recentWindowIDs(for: selectedApp.id),
-            lookup: { pid, excluded, preferred in
-                WindowServerInspector.mostRecentOtherWindow(
-                    ownedBy: pid,
-                    excluding: excluded,
-                    preferredIDs: preferred,
-                    knownBlank: knownBlank
-                )
-            }
-        )
-    }
 
     /// 预览还没截完时，这次切换要落到哪扇窗上。
     ///
@@ -404,6 +609,15 @@ final class OrbitRingViewModel {
     /// update from observing the old Confirm state after the panel is gone.
     func resetForDismissal() {
         selectedID = nil
+        activeRing = .near
+        isSwitchingRing = false
+        isRingFolding = false
+        isRingSwapping = false
+        pendingArrows.removeAll()
+        pendingTrackpadSwitch = nil
+        pendingPointerDisplacement = nil
+        trackpadRadialSample = nil
+        triggerReleasePending = false
         selectedWindowIndex = 0
         previews = []
         previewState = .idle
@@ -430,7 +644,21 @@ final class OrbitRingViewModel {
     }
 
     private func isSelectable(_ app: AppRecord) -> Bool {
-        !departingAppIDs.contains(app.id)
+        !app.isEmptySlot && !departingAppIDs.contains(app.id)
+    }
+
+    private func selectSlot(at index: Int) {
+        guard apps.indices.contains(index) else {
+            selectedID = nil
+            return
+        }
+        let app = apps[index]
+        if isSelectable(app) {
+            selectedID = app.id
+        } else {
+            selectedID = nil
+            unselectedSlotIndex = index
+        }
     }
 
     func moveSelection(step: Int) {
@@ -454,12 +682,17 @@ final class OrbitRingViewModel {
             return
         }
 
-        let currentIndex = selectedID.flatMap { id in apps.firstIndex(where: { $0.id == id }) } ?? 0
-        var nextIndex = currentIndex
+        moveSelection(from: selectedIndex ?? 0, step: step)
+    }
+
+    private func moveSelection(from index: Int, step: Int) {
+        var nextIndex = index
         repeat {
             nextIndex = (nextIndex + step + apps.count) % apps.count
-        } while !isSelectable(apps[nextIndex]) && nextIndex != currentIndex
-        selectedID = apps[nextIndex].id
+        } while !isSelectable(apps[nextIndex]) && nextIndex != index
+        if isSelectable(apps[nextIndex]) {
+            selectedID = apps[nextIndex].id
+        }
     }
 
     func select(number: String) {
@@ -497,7 +730,7 @@ final class OrbitRingViewModel {
             return
         }
 
-        onActivate?(selectedApp, selectedWindowTarget)
+        onActivate?(selectedApp)
     }
 
     /// Clears the highlight so releasing the trigger dismisses the ring
@@ -550,6 +783,10 @@ final class OrbitRingViewModel {
         confirmSelection()
     }
 
+    func trackpadReleased() {
+        triggerReleased()
+    }
+
     /// 松开触发键。手势进行中松开的，不切换：等手势落地后直接关环。
     func triggerReleased() {
         guard !isCollapsing else { return }
@@ -557,6 +794,8 @@ final class OrbitRingViewModel {
             dismissalPending = true
             return
         }
+        triggerReleasePending = isSwitchingRing
+        guard !triggerReleasePending else { return }
         if selectedID == nil {
             onCancel?()
         } else {
@@ -565,6 +804,7 @@ final class OrbitRingViewModel {
     }
 
     func beginAppDrag(_ app: AppRecord) {
+        guard isSelectable(app), app.folderURL == nil else { return }
         selectedID = app.id
         draggedAppID = app.id
         dragOffset = .zero
@@ -656,7 +896,8 @@ final class OrbitRingViewModel {
         }
 
         let candidates = apps.filter { app in
-            !app.isOrbit && !app.isFinder && !windowedPIDs.contains(app.processIdentifier)
+            !app.isEmptySlot && app.folderURL == nil && !app.isOrbit
+                && !app.isFinder && !windowedPIDs.contains(app.processIdentifier)
         }
         guard !candidates.isEmpty else {
             // Orbit itself is intentionally not a cleanup candidate. Leave
@@ -879,6 +1120,9 @@ final class OrbitRingViewModel {
         case .letter:
             guard OrbitPreferences.letterShortcutsEnabled, let value else { return }
             select(letter: value)
+        case .direction:
+            guard let value, let arrow = CharmstoneArrow(rawValue: value) else { return }
+            handleArrow(arrow)
         }
     }
 }
