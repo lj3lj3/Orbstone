@@ -26,6 +26,7 @@ struct OrbitApplication: App {
 final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var summonObserver: NSObjectProtocol?
+    private var appearanceObserver: NSObjectProtocol?
 
     // MARK: - 生命周期
 
@@ -65,6 +66,9 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         if let summonObserver {
             NotificationCenter.default.removeObserver(summonObserver)
+        }
+        if let appearanceObserver {
+            DistributedNotificationCenter.default().removeObserver(appearanceObserver)
         }
         TriggerMonitor.shared.endMonitoring()
     }
@@ -149,6 +153,14 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
         refreshStatusItemAppearance()
+        /* 深浅外观切换时重建着色图，避免 NSImage 缓存留着上一种外观的颜色 */
+        appearanceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshStatusItemAppearance()
+        }
     }
 
     /// 权限齐全时这里什么也不画，菜单栏和以前一模一样；只有预览真的用不了时才
@@ -160,22 +172,43 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// 菜单栏图标：环 + 中心球，取自 app 图标的骨架。
+    /// 菜单栏图标：四片宝石的镂空轮廓，取自 app 图标的骨架。
     ///
-    /// Template rendering is what makes it work in the menu bar: macOS throws the
-    /// color away and keeps only the alpha, so the same asset inverts for a dark
-    /// menu bar and tints while the menu is open. The system symbol behind it is
-    /// insurance — a status item with no image is an invisible button, which
-    /// would leave the menu unreachable.
+    /// 素材是 template 图，macOS 会丢掉颜色只留 alpha，并按菜单栏 vibrancy 着色，
+    /// 在深色壁纸上会混成灰白。这里把同一份 alpha 用跟随外观的动态色重新着色并关掉
+    /// template：深色菜单栏是纯白、浅色菜单栏是纯黑，都不与壁纸混色。备用系统符号
+    /// 保证没有素材时按钮仍可点。
     private static func statusItemImage(needsAttention: Bool = false) -> NSImage? {
         let image = NSImage(named: "MenuBarIcon")
             ?? NSImage(systemSymbolName: "circle.dotted.circle", accessibilityDescription: nil)
         image?.isTemplate = true
         image?.size = NSSize(width: 18, height: 18)
         image?.accessibilityDescription = "Orbstone"
+        guard let image else { return nil }
 
-        guard needsAttention, let image else { return image }
+        guard needsAttention else { return appearanceTinted(image) }
         return badged(image)
+    }
+
+    /// 取自 effectiveAppearance 的动态色：深色外观纯白，浅色外观纯黑。
+    private static let statusTintColor = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.white : NSColor.black
+    }
+
+    /// 用 sourceIn 把模板图的 alpha 换成动态色，drawingHandler 保证 Retina 下仍是矢量清晰度。
+    private static func appearanceTinted(_ base: NSImage) -> NSImage {
+        let tinted = NSImage(size: base.size, flipped: false) { rect in
+            base.draw(in: rect)
+            guard let context = NSGraphicsContext.current else { return true }
+            context.compositingOperation = .sourceIn
+            Self.statusTintColor.setFill()
+            NSBezierPath(rect: rect).fill()
+            context.compositingOperation = .sourceOver
+            return true
+        }
+        tinted.isTemplate = false
+        tinted.accessibilityDescription = "Orbstone"
+        return tinted
     }
 
     /// 在图标右上角点一个角标。
