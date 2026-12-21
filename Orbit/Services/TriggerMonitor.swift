@@ -50,10 +50,17 @@ extension TriggerMonitor {
     fileprivate func handleTapEvent(type: CGEventType, flags: CGEventFlags, keyCode: Int64) -> Bool {
         if type == .keyDown, keyCode == 53, triggerPressed, physicalEscapeOwnsKey { return true }
 
+        // 事件自带的修饰键是"组合键是否按着"的真值；状态位 triggerPressed 由
+        // 延后执行的 handleFlagsChanged 维护，快速和弦时可能还没来得及置位。
+        let required = CharmstoneConfig.summonFlags
+        let flagsMatch = !required.isEmpty && flags.contains(required)
+
         // 触发键没按着、环也没开：这一次按键、点击或滚轮跟 Orbit 没有关系，原样
         // 放行，不在主线程上再排一次队。修饰键的变化和 tap 被停掉永远要处理。
         switch type {
-        case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
+        case .keyDown:
+            guard triggerPressed || orbitHasOpened || flagsMatch else { return false }
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
             guard triggerPressed || orbitHasOpened else { return false }
         default:
             break
@@ -63,10 +70,9 @@ extension TriggerMonitor {
         let direction = type == .keyDown
             ? CharmstoneArrow.direction(for: keyCode, ijklEnabled: CharmstoneConfig.ijklDirectionsEnabled)
             : nil
-        let required = direction == nil ? [] : CharmstoneConfig.summonFlags
         // 用于唤出的第一个方向键也由 Orbit 消费，避免同时触发前台应用的快捷键。
-        let summonsRing = direction != nil && !orbitHasOpened && triggerPressed
-            && CharmstoneConfig.arrowKeysDisplays && !required.isEmpty && flags.contains(required)
+        let summonsRing = direction != nil && !orbitHasOpened
+            && CharmstoneConfig.arrowKeysDisplays && flagsMatch
         let shouldConsumeKeyDown = type == .keyDown && (orbitIsOpen || summonsRing)
 
         DispatchQueue.main.async {
@@ -75,9 +81,10 @@ extension TriggerMonitor {
                 service.handleFlagsChanged(flags)
             case .keyDown:
                 service.handleKeyDown(keyCode: keyCode, direction: direction, summonsRing: summonsRing)
-            // 按住触发键的同时点鼠标或滚滚轮 —— ⌥ 拖拽复制、⌥ 点下载、⌥ 滚动缩放 ——
-            // 说明这一次按住是别的手势的一部分，不是在召唤 Orbit。
+            // 长按模式下点鼠标或滚滚轮要撤销待发召唤；方向键模式没有计时器，
+            // 再调 abandonPendingSummon 只会把整段组合键锁死。
             case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
+                guard !CharmstoneConfig.arrowKeysDisplays else { break }
                 service.abandonPendingSummon()
             case .tapDisabledByTimeout, .tapDisabledByUserInput:
                 service.recoverDisabledTap()
@@ -277,6 +284,7 @@ final class TriggerMonitor {
             return
         }
         CGEvent.tapEnable(tap: eventTap, enable: true)
+        keyboardTriggerLogger.notice("Event tap re-enabled after macOS disabled it")
         handleFlagsChanged(CGEventSource.flagsState(.combinedSessionState))
     }
 
@@ -382,9 +390,13 @@ final class TriggerMonitor {
         /* 与 Charmstone 一致：按住修饰键组合再按方向键即唤出，并选中该方向卡片 */
         if !orbitHasOpened {
             guard summonsRing, let direction else {
+                keyboardTriggerLogger.notice("Pending summon abandoned keyCode=\(keyCode, privacy: .public)")
                 abandonPendingSummon()
                 return
             }
+            /* flagsChanged 可能还没执行，用事件自带的修饰键把状态补上，松键才有释放路径 */
+            triggerPressed = true
+            keyboardTriggerLogger.notice("Summoned with direction=\(direction.rawValue, privacy: .public)")
             summon(with: direction, at: NSEvent.mouseLocation)
             return
         }
