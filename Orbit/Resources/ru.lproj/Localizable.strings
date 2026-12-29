@@ -15,6 +15,11 @@
 "prefs.tab.general" = "Основные";
 "prefs.tab.shortcuts" = "Сочетания клавиш";
 "prefs.tab.appearance" = "Внешний вид";
+"prefs.slot.empty" = "Пустой слот";
+"prefs.slot.clear" = "Очистить слот";
+"prefs.slot.chooseTarget" = "Выберите приложение или папку.";
+"prefs.trigger.ijklDirections" = "Использовать I/J/K/L как клавиши со стрелками";
+"ring.folder.openFailed" = "Не удалось открыть папку.";
 "prefs.access.granted" = "У Orbstone есть доступ к универсальному доступу";
 "prefs.access.missing" = "Orbstone нужен доступ к универсальному доступу";
 "prefs.access.grant" = "Разрешить…";

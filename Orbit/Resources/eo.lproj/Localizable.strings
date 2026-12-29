@@ -15,6 +15,11 @@
 "prefs.tab.general" = "Ĝenerala";
 "prefs.tab.shortcuts" = "Klavkombinoj";
 "prefs.tab.appearance" = "Aspekto";
+"prefs.slot.empty" = "Malplena loko";
+"prefs.slot.clear" = "Malplenigi lokon";
+"prefs.slot.chooseTarget" = "Elektu apon aŭ dosierujon.";
+"prefs.trigger.ijklDirections" = "Uzi I/J/K/L kiel sagoklavojn";
+"ring.folder.openFailed" = "Ne eblis malfermi la dosierujon.";
 "prefs.access.granted" = "Orbstone havas alireblecan permeson";
 "prefs.access.missing" = "Orbstone bezonas alireblecan permeson";
 "prefs.access.grant" = "Permesi…";

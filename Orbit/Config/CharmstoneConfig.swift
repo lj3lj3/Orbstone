@@ -98,7 +98,7 @@ nonisolated struct CharmstoneSlot: Identifiable, Equatable {
 
     var id: Int { index }
 
-    /// 0 是 3 点方向，顺时针增长；四正方向始终落在卡片中心。
+    /// 0 是 12 点方向，顺时针增长；四正方向始终落在卡片中心。
     var angle: Double {
         -Double.pi / 2 + 2 * Double.pi * Double(index) / Double(count)
     }
@@ -155,15 +155,105 @@ nonisolated enum CharmstoneConfig {
     static var radialEdgePadding: CGFloat { CGFloat(double("radialEdgePadding", fallback: 8, in: 0...30)) }
 
     /// 圆环等分数，四的倍数保证横向竖向都有卡片居中。
+    static let slotCountKey = "charmstone.slotCount"
+
+    static func normalizedSlotCount(_ count: Int) -> Int {
+        max(4, min(32, (count / 4) * 4))
+    }
+
+    @MainActor
     static var slotCount: Int {
-        let stored = integer("slotCount", fallback: 8)
-        return max(4, min(32, (stored / 4) * 4))
+        let store = OrbitPreferences.store
+        let stored = store.object(forKey: slotCountKey) as? Int ?? 8
+        return normalizedSlotCount(stored)
     }
 
+    @MainActor
     static func setSlotCount(_ count: Int) {
-        defaults.set(max(4, min(32, (count / 4) * 4)), forKey: "charmstone.slotCount")
+        let oldCount = slotCount
+        let newCount = normalizedSlotCount(count)
+        guard oldCount != newCount else { return }
+
+        // 先读出两个环的完整旧布局（包括默认值及显式空槽），再写入新布局。
+        // 下标在新旧圆环上对应的角度不同，不能直接截断或追加原数组。
+        let store = OrbitPreferences.store
+        for ring in [CharmstoneRing.near, .far] {
+            let oldTargets = (0 ..< oldCount).map { target(slot: $0, ring: ring) }
+            let newTargets = resizedTargets(oldTargets, to: newCount)
+            for (index, target) in newTargets.enumerated() {
+                setTarget(target, slot: index, ring: ring)
+            }
+            if newCount < oldCount {
+                for index in newCount ..< oldCount {
+                    store.removeObject(forKey: slotKey(ring, index: index))
+                }
+            }
+        }
+        // 最后发布新数量，使读取方看到的都是已经迁移完的布局。
+        store.set(newCount, forKey: slotCountKey)
     }
 
+    /// 四正方向的目标（含空槽）固定，象限内按原角度尽可能保留已配置目标。
+    /// 先最大化保留数，再最小化总角度偏移；匹配保持顺序，不跨象限、不重复填充。
+    static func resizedTargets(_ old: [CharmstoneSlotTarget?], to count: Int) -> [CharmstoneSlotTarget?] {
+        let newCount = normalizedSlotCount(count)
+        guard old.count >= 4, old.count.isMultiple(of: 4) else {
+            return Array(repeating: nil, count: newCount)
+        }
+        guard old.count != newCount else { return old }
+
+        let oldQuarter = old.count / 4
+        let newQuarter = newCount / 4
+        var result = [CharmstoneSlotTarget?](repeating: nil, count: newCount)
+
+        // Each quadrant has at most seven intermediate slots. An ordered matching
+        // via dynamic programming finds the nearest layout even if some are empty.
+        struct Plan {
+            var pairs: [(source: Int, destination: Int)] = []
+            var displacement = 0
+
+            func isBetter(than other: Plan) -> Bool {
+                if pairs.count != other.pairs.count { return pairs.count > other.pairs.count }
+                return displacement < other.displacement
+            }
+        }
+
+        for quarter in 0 ..< 4 {
+            let oldStart = quarter * oldQuarter
+            let newStart = quarter * newQuarter
+            result[newStart] = old[oldStart]
+
+            let sources = (1 ..< oldQuarter).filter { old[oldStart + $0] != nil }
+            let destinations = Array(1 ..< newQuarter)
+            guard !sources.isEmpty, !destinations.isEmpty else { continue }
+
+            var plans = Array(
+                repeating: Array(repeating: Plan(), count: destinations.count + 1),
+                count: sources.count + 1
+            )
+            for i in sources.indices.reversed() {
+                for j in destinations.indices.reversed() {
+                    let source = sources[i]
+                    let destination = destinations[j]
+                    var best = plans[i + 1][j + 1]
+                    best.pairs.insert((source, destination), at: 0)
+                    // All angle differences share the same denominator, so integer
+                    // distances avoid rounding-dependent choices at equal angles.
+                    best.displacement += abs(source * newQuarter - destination * oldQuarter)
+                    for alternative in [plans[i + 1][j], plans[i][j + 1]] {
+                        if alternative.isBetter(than: best) { best = alternative }
+                    }
+                    plans[i][j] = best
+                }
+            }
+            for pair in plans[0][0].pairs {
+                result[newStart + pair.destination] = old[oldStart + pair.source]
+            }
+        }
+        return result
+    }
+
+    @MainActor
     static var slots: [CharmstoneSlot] {
         let count = slotCount
         return (0 ..< count).map { CharmstoneSlot(index: $0, count: count) }
@@ -186,6 +276,7 @@ nonisolated enum CharmstoneConfig {
         "com.TickTick.task.mac",
     ]
 
+    @MainActor
     static func target(slot index: Int, ring: CharmstoneRing) -> CharmstoneSlotTarget? {
         let stored = OrbitPreferences.store.object(forKey: slotKey(ring, index: index))
         switch stored {
@@ -199,6 +290,7 @@ nonisolated enum CharmstoneConfig {
         }
     }
 
+    @MainActor
     static func setTarget(_ target: CharmstoneSlotTarget?, slot index: Int, ring: CharmstoneRing) {
         let key = slotKey(ring, index: index)
         let store = OrbitPreferences.store
@@ -245,13 +337,14 @@ nonisolated enum CharmstoneConfig {
 
     /// 按槽位顺序生成应用、文件夹和空卡片。
     @MainActor
-    static func fixedApps(ring: CharmstoneRing) -> [AppRecord] {
-        slots.map { slot in
-            switch target(slot: slot.index, ring: ring) {
+    static func fixedApps(ring: CharmstoneRing, targets: [CharmstoneSlotTarget?]? = nil) -> [AppRecord] {
+        let targets = targets ?? slots.map { target(slot: $0.index, ring: ring) }
+        return targets.enumerated().map { index, target in
+            switch target {
             case .app(let identifier):
                 let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)
                 return AppRecord(
-                    id: identifier + "#" + String(slot.index),
+                    id: identifier + "#" + String(index),
                     name: url?.deletingPathExtension().lastPathComponent ?? identifier,
                     icon: icon(at: url, fallback: "app.fill"),
                     bundleURL: url,
@@ -260,7 +353,7 @@ nonisolated enum CharmstoneConfig {
                 )
             case .folder(let url):
                 return AppRecord(
-                    id: "\(ring.rawValue).folder#\(slot.index)-\(url.hashValue)",
+                    id: "\(ring.rawValue).folder#\(index)-\(url.hashValue)",
                     name: url.lastPathComponent,
                     icon: icon(at: url, fallback: "folder.fill"),
                     bundleURL: nil,
@@ -269,7 +362,7 @@ nonisolated enum CharmstoneConfig {
                 )
             case nil:
                 return AppRecord(
-                    id: "\(ring.rawValue).empty#\(slot.index)",
+                    id: "\(ring.rawValue).empty#\(index)",
                     name: "",
                     icon: NSImage(),
                     bundleURL: nil,

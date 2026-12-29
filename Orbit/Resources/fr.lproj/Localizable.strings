@@ -15,6 +15,11 @@
 "prefs.tab.general" = "Général";
 "prefs.tab.shortcuts" = "Raccourcis";
 "prefs.tab.appearance" = "Apparence";
+"prefs.slot.empty" = "Emplacement vide";
+"prefs.slot.clear" = "Effacer l'emplacement";
+"prefs.slot.chooseTarget" = "Choisir une app ou un dossier.";
+"prefs.trigger.ijklDirections" = "Utiliser I/J/K/L comme touches fléchées";
+"ring.folder.openFailed" = "Impossible d'ouvrir le dossier.";
 "prefs.access.granted" = "Orbstone dispose de l'accès à l'accessibilité";
 "prefs.access.missing" = "Orbstone a besoin de l'accès à l'accessibilité";
 "prefs.access.grant" = "Autoriser…";

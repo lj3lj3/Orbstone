@@ -15,6 +15,11 @@
 "prefs.tab.general" = "一般";
 "prefs.tab.shortcuts" = "ショートカット";
 "prefs.tab.appearance" = "外観";
+"prefs.slot.empty" = "空きスロット";
+"prefs.slot.clear" = "スロットを消去";
+"prefs.slot.chooseTarget" = "アプリまたはフォルダを選択。";
+"prefs.trigger.ijklDirections" = "I/J/K/L を矢印キーとして使う";
+"ring.folder.openFailed" = "フォルダを開けませんでした。";
 "prefs.access.granted" = "Orbstone にアクセシビリティ権限があります";
 "prefs.access.missing" = "Orbstone にはアクセシビリティ権限が必要です";
 "prefs.access.grant" = "許可する…";

@@ -15,6 +15,11 @@
 "prefs.tab.general" = "Allgemein";
 "prefs.tab.shortcuts" = "Kurzbefehle";
 "prefs.tab.appearance" = "Erscheinungsbild";
+"prefs.slot.empty" = "Leerer Platz";
+"prefs.slot.clear" = "Platz leeren";
+"prefs.slot.chooseTarget" = "App oder Ordner auswählen.";
+"prefs.trigger.ijklDirections" = "I/J/K/L als Pfeiltasten verwenden";
+"ring.folder.openFailed" = "Der Ordner konnte nicht geöffnet werden.";
 "prefs.access.granted" = "Orbstone hat Zugriff auf die Bedienungshilfen";
 "prefs.access.missing" = "Orbstone benötigt Zugriff auf die Bedienungshilfen";
 "prefs.access.grant" = "Erlauben …";

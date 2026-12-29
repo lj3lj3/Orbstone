@@ -14,35 +14,16 @@ final class OrbitGlassCardsLayer: NSView {
     /// 玻璃按槽位索引排列，空槽也使用同一套材质和动画。
     private var cards: [OrbitGlassCardView] = []
 
-    init(model: OrbitRingViewModel, size: CGSize) {
-        super.init(frame: NSRect(origin: .zero, size: size))
-        wantsLayer = true
+    convenience init(model: OrbitRingViewModel, size: CGSize) {
         let card = OrbitPreferences.cardScale
-        let radius = model.ringRadius
-        let hub = CGPoint(x: size.width / 2, y: size.height / 2)
-        for (index, app) in model.apps.enumerated() {
-            let angle = model.angle(for: index)
-            let center = CGPoint(
-                x: hub.x + cos(angle) * radius,
-                y: hub.y + sin(angle) * radius
-            )
-            let frame = NSRect(
-                x: center.x - card.dimension / 2,
-                y: size.height - center.y - card.height / 2,
-                width: card.dimension,
-                height: card.height
-            )
-            let tint = OrbitIconPalette.tint(for: app)
-            let cardView = OrbitGlassCardView(
-                frame: frame,
-                tint: tint,
-                accent: NSColor(OrbitPalette.burgundy),
-                isSelectable: !app.isEmptySlot
-            )
-            cardView.pinAngle(-(angle + .pi / 2) * OrbitPreferences.cardRotationFollow)
-            addSubview(cardView)
-            cards.append(cardView)
-        }
+        self.init(
+            apps: model.apps,
+            size: size,
+            cardSize: CGSize(width: card.dimension, height: card.height),
+            radius: model.ringRadius,
+            angleAt: { model.angle(for: $0) },
+            accent: NSColor(OrbitPalette.burgundy)
+        )
         selectionToken = NotificationCenter.default.addObserver(
             forName: .orbitSelectionChanged,
             object: nil,
@@ -56,6 +37,45 @@ final class OrbitGlassCardsLayer: NSView {
         updateSelection(selected)
     }
 
+    /// 设置编辑器与真实圆环共用卡片、取色与倾角，但编辑器自行管理悬停状态，
+    /// 不订阅实际圆环的选中通知，也不播放唤出和收起动画。
+    init(
+        apps: [AppRecord],
+        size: CGSize,
+        cardSize: CGSize,
+        radius: CGFloat,
+        angleAt: (Int) -> Double,
+        accent: NSColor,
+        allowsEmptySelection: Bool = false
+    ) {
+        super.init(frame: NSRect(origin: .zero, size: size))
+        wantsLayer = true
+        let hub = CGPoint(x: size.width / 2, y: size.height / 2)
+        for (index, app) in apps.enumerated() {
+            let angle = angleAt(index)
+            let center = CGPoint(
+                x: hub.x + cos(angle) * radius,
+                y: hub.y + sin(angle) * radius
+            )
+            let frame = NSRect(
+                x: center.x - cardSize.width / 2,
+                y: size.height - center.y - cardSize.height / 2,
+                width: cardSize.width,
+                height: cardSize.height
+            )
+            let tint = OrbitIconPalette.tint(for: app)
+            let cardView = OrbitGlassCardView(
+                frame: frame,
+                tint: tint,
+                accent: accent,
+                isSelectable: allowsEmptySelection || !app.isEmptySlot
+            )
+            cardView.pinAngle(-(angle + .pi / 2) * OrbitPreferences.cardRotationFollow)
+            addSubview(cardView)
+            cards.append(cardView)
+        }
+    }
+
     deinit {
         if let selectionToken {
             NotificationCenter.default.removeObserver(selectionToken)
@@ -66,6 +86,9 @@ final class OrbitGlassCardsLayer: NSView {
     required init?(coder: NSCoder) {
         fatalError("OrbitGlassCardsLayer 不支持从 nib 初始化")
     }
+
+    /// This is a presentation layer. SwiftUI handles all card interactions above it.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// 换批用的紧凑节奏，常规唤出用的展开节奏。
     private enum StaggerStyle {
@@ -111,9 +134,13 @@ final class OrbitGlassCardsLayer: NSView {
     }
 
     /// 选中只亮边缘描边，卡片底色与玻璃 tint 完全不变。
-    private func updateSelection(_ selected: Int?) {
+    func updateSelection(_ selected: Int?) {
         for index in cards.indices {
             cards[index].setSelected(index == selected)
         }
+    }
+
+    func setAccent(_ accent: NSColor) {
+        cards.forEach { $0.setAccent(accent) }
     }
 }

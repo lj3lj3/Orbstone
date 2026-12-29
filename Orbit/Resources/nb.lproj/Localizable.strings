@@ -15,6 +15,11 @@
 "prefs.tab.general" = "Generelt";
 "prefs.tab.shortcuts" = "Snarveier";
 "prefs.tab.appearance" = "Utseende";
+"prefs.slot.empty" = "Tom plass";
+"prefs.slot.clear" = "Tøm plass";
+"prefs.slot.chooseTarget" = "Velg en app eller mappe.";
+"prefs.trigger.ijklDirections" = "Bruk I/J/K/L som piletaster";
+"ring.folder.openFailed" = "Kan ikke åpne mappen.";
 "prefs.access.granted" = "Orbstone har tilgang til Tilgjengelighet";
 "prefs.access.missing" = "Orbstone trenger tilgang til Tilgjengelighet";
 "prefs.access.grant" = "Tillat …";

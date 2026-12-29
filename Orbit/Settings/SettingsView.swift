@@ -75,7 +75,7 @@ struct SettingsView: View {
                 }
                 .tag(SettingsTab.appearance)
 
-            CharmstoneSettingsPane()
+            CharmstoneSettingsPane(model: model, accentColor: accentColor)
                 .tabItem {
                     Label("槽位", systemImage: "square.grid.3x3")
                 }
@@ -540,7 +540,9 @@ private struct TuningSlider: View {
 
 /// 只保留实际接入运行逻辑的配置项。
 private struct CharmstoneSettingsPane: View {
-    @AppStorage("charmstone.slotCount") private var slotCount = 8
+    @ObservedObject var model: SettingsModel
+    let accentColor: Color
+    @AppStorage(CharmstoneConfig.slotCountKey, store: OrbitPreferences.store) private var storedSlotCount = 8
     @AppStorage("charmstone.modifier.command") private var command = true
     @AppStorage("charmstone.modifier.option") private var option = true
     @AppStorage("charmstone.modifier.control") private var control = true
@@ -568,6 +570,8 @@ private struct CharmstoneSettingsPane: View {
     @State private var ring: CharmstoneRing = .near
     @State private var refresh = 0
 
+    private var slotCount: Int { CharmstoneConfig.normalizedSlotCount(storedSlotCount) }
+
     /// 卡片外观的所有旋钮合成一个可比较的值，任一变化就重建外观预览。
     private var appearanceSignature: [Double] {
         [
@@ -580,13 +584,22 @@ private struct CharmstoneSettingsPane: View {
     var body: some View {
         Form {
             Section("圆环等分数（四的倍数，横竖向保持卡片居中）") {
-                Picker("等分数", selection: $slotCount) {
+                Picker("等分数", selection: Binding(
+                    get: { slotCount },
+                    set: { count in
+                        // 必须在 AppStorage 发布新数量之前完成两个环的槽位迁移。
+                        CharmstoneConfig.setSlotCount(count)
+                        storedSlotCount = CharmstoneConfig.slotCount
+                        refresh += 1
+                    }
+                )) {
                     ForEach([4, 8, 12, 16, 20, 24, 28, 32], id: \.self) { count in
                         Text("\(count)").tag(count)
                     }
                 }
                 Text("当前 \(slotCount) 等分，每个象限 \(slotCount / 4) 张卡片")
                     .font(.caption)
+                SettingsNote(verbatim: "调整等分数时保留上下左右的槽位，其余应用按原方向重新排列；新增槽位为空，缩减时移除放不下的槽位。")
             }
 
             Section("环形配置框（选择 App 或文件夹）") {
@@ -596,7 +609,16 @@ private struct CharmstoneSettingsPane: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                CharmstoneRingEditor(ring: ring, refresh: $refresh)
+                CharmstoneRingEditor(
+                    ring: ring,
+                    slotCount: slotCount,
+                    cardScale: model.cardScale,
+                    cardFinish: model.cardFinish,
+                    accentColor: accentColor,
+                    appearanceRevision: appearanceRevision,
+                    refresh: $refresh
+                )
+                SettingsNote(verbatim: "点击槽位选择应用或文件夹，也可从 Finder 拖入；右键清空或更换。")
             }
 
             Section("唤出修饰键组合") {
@@ -674,107 +696,301 @@ private struct CharmstoneSettingsPane: View {
     }
 }
 
-/// 模拟 Charmstone 的环形配置框，槽位按圆环角度摆放而不是列表。
-private struct CharmstoneRingEditor: View {
-    let ring: CharmstoneRing
-    @Binding var refresh: Int
-    @State private var targets: [CharmstoneSlotTarget?] = []
+/// The editor fits the ring into its actual settings viewport. It retains the
+/// runtime card proportions and radial orientation, while making enough room
+/// between neighbouring cards that even a 32-slot ring remains editable.
+struct SlotEditorGeometry: Hashable {
+    let canvasWidth: CGFloat
+    let canvasHeight: CGFloat
+    let cardWidth: CGFloat
+    let cardHeight: CGFloat
+    let radius: CGFloat
 
-    private var slots: [CharmstoneSlot] { CharmstoneConfig.slots }
-
-    var body: some View {
-        GeometryReader { geometry in
-            let side = min(geometry.size.width, geometry.size.height)
-            let radius = side * 0.36
-            let hub = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
-            ZStack {
-                Circle()
-                    .stroke(OrbitPalette.burgundy.opacity(0.25), lineWidth: 1)
-                    .frame(width: radius * 2, height: radius * 2)
-                ForEach(slots) { slot in
-                    let point = CGPoint(
-                        x: hub.x + cos(slot.angle) * radius,
-                        y: hub.y + sin(slot.angle) * radius
-                    )
-                    CharmstoneRingSlot(
-                        slot: slot,
-                        ring: ring,
-                        target: targets.indices.contains(slot.index) ? targets[slot.index] : nil,
-                        refresh: $refresh
-                    )
-                        .position(point)
-                }
-            }
-        }
-        .frame(height: 340)
-        .onAppear(perform: reload)
-        .onChange(of: ring) { _, _ in reload() }
-        .onChange(of: refresh) { _, _ in reload() }
+    init(size: CGSize, slotCount: Int, preferredCardSize: CGSize, preferredRadius: CGFloat) {
+        canvasWidth = max(0, size.width)
+        canvasHeight = max(0, size.height)
+        let halfStep = CGFloat.pi / CGFloat(CharmstoneConfig.normalizedSlotCount(slotCount))
+        let heightRatio = preferredCardSize.height / max(1, preferredCardSize.width)
+        // Project the two rotated cards onto the direction joining their centres.
+        // Add a small physical gap rather than overlapping their touch targets.
+        let minimumRadiusRatio = (cos(halfStep) + heightRatio * sin(halfStep) + 0.12) / (2 * sin(halfStep))
+        let radiusRatio = max(preferredRadius / max(1, preferredCardSize.width), minimumRadiusRatio)
+        let availableRadius = max(0, min(canvasWidth, canvasHeight) / 2 - 12)
+        let outerCornerRatio = hypot(radiusRatio + heightRatio / 2, 0.5)
+        cardWidth = min(preferredCardSize.width, availableRadius / outerCornerRatio)
+        cardHeight = cardWidth * heightRatio
+        radius = cardWidth * radiusRatio
     }
 
-    private func reload() {
-        targets = slots.map { CharmstoneConfig.target(slot: $0.index, ring: ring) }
+    var canvasSize: CGSize { CGSize(width: canvasWidth, height: canvasHeight) }
+    var cardSize: CGSize { CGSize(width: cardWidth, height: cardHeight) }
+    var hub: CGPoint { CGPoint(x: canvasWidth / 2, y: canvasHeight / 2) }
+
+    func center(for slot: CharmstoneSlot) -> CGPoint {
+        CGPoint(x: hub.x + cos(slot.angle) * radius, y: hub.y + sin(slot.angle) * radius)
+    }
+
+    func hitSize(rotation: Double) -> CGSize {
+        CGSize(
+            width: abs(cos(rotation)) * cardWidth + abs(sin(rotation)) * cardHeight,
+            height: abs(sin(rotation)) * cardWidth + abs(cos(rotation)) * cardHeight
+        )
     }
 }
 
-/// 环形配置框里的单个槽位按钮。
-private struct CharmstoneRingSlot: View {
-    let slot: CharmstoneSlot
+/// The editor reads exactly the same slot records as the actual summon ring.
+private struct CharmstoneRingEditor: View {
     let ring: CharmstoneRing
-    let target: CharmstoneSlotTarget?
+    let slotCount: Int
+    let cardScale: CardScale
+    let cardFinish: OrbitPreferences.CardFinish
+    let accentColor: Color
+    let appearanceRevision: Int
     @Binding var refresh: Int
 
     var body: some View {
-        Button {
-            if let chosen = CharmstoneConfig.chooseTarget() {
-                setTarget(chosen)
+        // Observe edits and the explicit count in the same render as the migration.
+        let _ = refresh
+        let targets = (0 ..< slotCount).map { CharmstoneConfig.target(slot: $0, ring: ring) }
+        let apps = CharmstoneConfig.fixedApps(ring: ring, targets: targets)
+        CharmstoneRingEditorCanvas(
+            ring: ring,
+            apps: apps,
+            cardScale: cardScale,
+            cardFinish: cardFinish,
+            accentColor: accentColor,
+            appearanceRevision: appearanceRevision,
+            refresh: $refresh
+        )
+        .id("\(ring.rawValue)-\(slotCount)")
+        .frame(height: max(340, CGFloat(slotCount) * 16))
+    }
+}
+
+/// Hover and drag state belongs here so moving the pointer doesn't reload App icons.
+private struct CharmstoneRingEditorCanvas: View {
+    let ring: CharmstoneRing
+    let apps: [AppRecord]
+    let cardScale: CardScale
+    let cardFinish: OrbitPreferences.CardFinish
+    let accentColor: Color
+    let appearanceRevision: Int
+    @Binding var refresh: Int
+    @State private var hoveredIndex: Int?
+    @State private var dropIndex: Int?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var highlightedIndex: Int? { dropIndex ?? hoveredIndex }
+    private var previewScheme: ColorScheme {
+        switch cardFinish {
+        case .white: .light
+        case .black: .dark
+        case .system: colorScheme
+        }
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = SlotEditorGeometry(
+                size: proxy.size,
+                slotCount: apps.count,
+                preferredCardSize: CGSize(width: cardScale.dimension, height: cardScale.height),
+                preferredRadius: OrbitPreferences.ringRadius(cardCount: apps.count)
+            )
+            if layout.cardWidth >= 12 {
+                ZStack {
+                    SlotEditorGlassLayer(
+                        apps: apps,
+                        layout: layout,
+                        accent: NSColor(accentColor),
+                        finish: cardFinish,
+                        highlightedIndex: highlightedIndex
+                    )
+                    .frame(width: layout.canvasWidth, height: layout.canvasHeight)
+                    .id(SlotEditorGlassIdentity(
+                        appIDs: apps.map(\.id), layout: layout, finish: cardFinish.rawValue,
+                        revision: appearanceRevision
+                    ))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
+                    ForEach(Array(apps.enumerated()), id: \.offset) { index, app in
+                        let slot = CharmstoneSlot(index: index, count: apps.count)
+                        CharmstoneRingSlot(
+                            slot: slot,
+                            ring: ring,
+                            app: app,
+                            layout: layout,
+                            onHover: { inside in
+                                if inside { hoveredIndex = index }
+                                else if hoveredIndex == index { hoveredIndex = nil }
+                            },
+                            isDropTargeted: Binding(
+                                get: { dropIndex == index },
+                                set: { targeted in
+                                    if targeted { dropIndex = index }
+                                    else if dropIndex == index { dropIndex = nil }
+                                }
+                            ),
+                            refresh: $refresh
+                        )
+                        .position(layout.center(for: slot))
+                        .zIndex(highlightedIndex == index ? 1 : 0)
+                    }
+
+                    // The same illuminated hub, without summon-specific Esc or drop actions.
+                    OrbitCenterControl(
+                        mode: .cancel,
+                        selectionToken: nil,
+                        isFileTargeted: .constant(false),
+                        onCancel: {},
+                        onConfirm: {},
+                        onDrop: { _ in false },
+                        showsCaption: false
+                    )
+                    .scaleEffect(layout.cardWidth / cardScale.dimension)
+                    .frame(width: layout.cardWidth, height: layout.cardHeight)
+                    .position(layout.hub)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
+                    if let index = highlightedIndex, apps.indices.contains(index) {
+                        let app = apps[index]
+                        Group {
+                            if app.isEmptySlot { Text("prefs.slot.empty") }
+                            else { Text(verbatim: app.name) }
+                        }
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.72) : Color.black.opacity(0.60))
+                        .lineLimit(1)
+                        .frame(maxWidth: max(48, min(150, (layout.radius - layout.cardHeight / 2) * 1.5)))
+                        .position(x: layout.hub.x, y: layout.hub.y + layout.cardWidth * 0.54)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+                .environment(\.colorScheme, previewScheme)
+                .frame(width: layout.canvasWidth, height: layout.canvasHeight)
             }
-        } label: {
-            Group {
-                if let target {
-                    Image(nsImage: CharmstoneConfig.icon(for: target))
+        }
+    }
+}
+
+/// Native cards are rebuilt only when content, geometry or material changes.
+/// Hover/drag feedback is a cheap edge-layer update, not a new glass surface.
+private struct SlotEditorGlassIdentity: Hashable {
+    let appIDs: [String]
+    let layout: SlotEditorGeometry
+    let finish: String
+    let revision: Int
+}
+
+private struct SlotEditorGlassLayer: NSViewRepresentable {
+    let apps: [AppRecord]
+    let layout: SlotEditorGeometry
+    let accent: NSColor
+    let finish: OrbitPreferences.CardFinish
+    let highlightedIndex: Int?
+
+    func makeNSView(context: Context) -> OrbitGlassCardsLayer {
+        let view = OrbitGlassCardsLayer(
+            apps: apps,
+            size: layout.canvasSize,
+            cardSize: layout.cardSize,
+            radius: layout.radius,
+            angleAt: { CharmstoneSlot(index: $0, count: apps.count).angle },
+            accent: accent,
+            allowsEmptySelection: true
+        )
+        view.appearance = finish.appearanceName.flatMap(NSAppearance.init(named:))
+        view.updateSelection(highlightedIndex)
+        return view
+    }
+
+    func updateNSView(_ nsView: OrbitGlassCardsLayer, context: Context) {
+        nsView.appearance = finish.appearanceName.flatMap(NSAppearance.init(named:))
+        nsView.setAccent(accent)
+        nsView.updateSelection(highlightedIndex)
+    }
+}
+
+/// Align the invisible interaction shape with the native tilted card; the App
+/// icon itself stays upright, just as it does in the popup.
+private struct SlotEditorHitShape: Shape {
+    let cardSize: CGSize
+    let rotation: Double
+
+    func path(in rect: CGRect) -> Path {
+        let card = CGRect(x: -cardSize.width / 2, y: -cardSize.height / 2,
+                          width: cardSize.width, height: cardSize.height)
+        let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY).rotated(by: rotation)
+        return Path(roundedRect: card, cornerRadius: OrbitRadius.card(cardSize.width)).applying(transform)
+    }
+}
+
+/// Transparent SwiftUI interaction and upright icon layer above the native glass.
+private struct CharmstoneRingSlot: View {
+    let slot: CharmstoneSlot
+    let ring: CharmstoneRing
+    let app: AppRecord
+    let layout: SlotEditorGeometry
+    let onHover: (Bool) -> Void
+    @Binding var isDropTargeted: Bool
+    @Binding var refresh: Int
+
+    private var rotation: Double { (slot.angle + .pi / 2) * OrbitPreferences.cardRotationFollow }
+
+    var body: some View {
+        let hitSize = layout.hitSize(rotation: rotation)
+        Button(action: chooseTarget) {
+            ZStack {
+                Color.clear
+                if app.isEmptySlot {
+                    Image(systemName: "plus")
+                        .font(.system(size: layout.cardWidth * 0.32, weight: .medium))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Image(nsImage: app.icon)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                } else {
-                    Image(systemName: "plus")
-                        .foregroundStyle(.secondary)
+                        .frame(width: layout.cardWidth * 0.62, height: layout.cardWidth * 0.62)
                 }
             }
-            .frame(width: 30, height: 30)
-            .frame(width: 58, height: 58)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(width: hitSize.width, height: hitSize.height)
+            .contentShape(SlotEditorHitShape(cardSize: layout.cardSize, rotation: rotation))
         }
         .buttonStyle(.plain)
-        .help(target.map { Text(verbatim: $0.location) } ?? Text("prefs.slot.empty"))
-        .overlay(alignment: .topTrailing) {
-            if target != nil {
-                Button {
-                    setTarget(nil)
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
+        .onHover(perform: onHover)
+        .help(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
+        .accessibilityLabel(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
+        .accessibilityIdentifier("slot-\(ring.rawValue)-\(slot.index)")
+        .contextMenu {
+            Button(action: chooseTarget) {
+                Label("prefs.slot.chooseTarget", systemImage: "folder")
+            }
+            if !app.isEmptySlot {
+                Button(role: .destructive) { setTarget(nil) } label: {
+                    Label("prefs.slot.clear", systemImage: "xmark.circle")
                 }
-                .buttonStyle(.plain)
-                .help(Text("prefs.slot.clear"))
-                .accessibilityLabel(Text("prefs.slot.clear"))
             }
         }
-        // Finder 中的 App 或文件夹可直接拖到槽位上。
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url, let chosen = CharmstoneSlotTarget(url: url) else { return }
-                DispatchQueue.main.async {
-                    setTarget(chosen)
-                }
+                DispatchQueue.main.async { setTarget(chosen) }
             }
             return true
         }
     }
 
+    private func chooseTarget() {
+        if let chosen = CharmstoneConfig.chooseTarget() { setTarget(chosen) }
+    }
+
     private func setTarget(_ target: CharmstoneSlotTarget?) {
+        // A Finder drop can complete asynchronously after the user changes the count.
+        guard slot.count == CharmstoneConfig.slotCount else { return }
         CharmstoneConfig.setTarget(target, slot: slot.index, ring: ring)
         refresh += 1
     }

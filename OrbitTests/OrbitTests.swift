@@ -1643,6 +1643,126 @@ struct OrbitTests {
         model.apps.firstIndex { $0.id == model.selectedID }
     }
 
+    @Test func resizingPreservesCardinalTargetsAndQuadrantOrderForEverySlotCount() {
+        let counts = Array(stride(from: 4, through: 32, by: 4))
+        for oldCount in counts {
+            let original = (0 ..< oldCount).map { CharmstoneSlotTarget?.some(.app("slot.\($0)")) }
+            for newCount in counts {
+                let resized = CharmstoneConfig.resizedTargets(original, to: newCount)
+                #expect(resized.count == newCount)
+                let oldQuarter = oldCount / 4
+                let newQuarter = newCount / 4
+                for quarter in 0 ..< 4 {
+                    let oldStart = quarter * oldQuarter
+                    let newStart = quarter * newQuarter
+                    #expect(resized[newStart] == original[oldStart])
+                    let oldInner = Array(original[(oldStart + 1) ..< (oldStart + oldQuarter)])
+                    let newInner = resized[(newStart + 1) ..< (newStart + newQuarter)].compactMap { $0 }
+                    #expect(newInner.count == min(oldQuarter - 1, newQuarter - 1))
+                    // Every surviving target stays in its original quadrant and relative order.
+                    let survivingIndices = newInner.compactMap { oldInner.firstIndex(of: $0) }
+                    #expect(survivingIndices.count == newInner.count)
+                    #expect(survivingIndices == survivingIndices.sorted())
+                    #expect(Set(survivingIndices).count == survivingIndices.count)
+                }
+            }
+        }
+    }
+
+    @Test func resizingPrefersConfiguredTargetsAndClosestAngleWithoutFillingEmptyCardinals() {
+        let folder = CharmstoneSlotTarget.folder(URL(fileURLWithPath: "/tmp/folder", isDirectory: true))
+        var original = [CharmstoneSlotTarget?](repeating: nil, count: 16)
+        original[2] = folder // Exactly halfway between up and right.
+        original[3] = .app("near.right")
+        original[4] = .app("right")
+        original[7] = .app("near.down") // Not the old midpoint, but the only occupied slot in this quadrant.
+        let smaller = CharmstoneConfig.resizedTargets(original, to: 8)
+        #expect(smaller == [nil, folder, .app("right"), .app("near.down"), nil, nil, nil, nil])
+        let larger = CharmstoneConfig.resizedTargets(smaller, to: 16)
+        #expect(larger[0] == nil)
+        #expect(larger[2] == folder)
+        #expect(larger[4] == .app("right"))
+        #expect(larger[6] == .app("near.down"))
+        #expect(larger.compactMap { $0 }.count == 3)
+    }
+
+    @Test func changingSlotCountMigratesBothPersistedRingsAndLeavesNewSlotsEmpty() {
+        let store = OrbitPreferences.store
+        let keys = [CharmstoneConfig.slotCountKey] + ["mainReticleSpec.", "farReticleSpec."].flatMap { prefix in
+            (0 ..< 32).map { "charmstone.\(prefix)\($0)" }
+        }
+        let previous = keys.compactMap { key in store.object(forKey: key).map { (key, $0) } }
+        defer {
+            for key in keys { store.removeObject(forKey: key) }
+            for (key, value) in previous { store.set(value, forKey: key) }
+        }
+        for key in keys { store.removeObject(forKey: key) }
+        store.set(8, forKey: CharmstoneConfig.slotCountKey)
+
+        let rings: [CharmstoneRing] = [.near, .far]
+        CharmstoneConfig.setTarget(nil, slot: 2, ring: .near)
+        CharmstoneConfig.setTarget(.folder(URL(fileURLWithPath: "/tmp/slot-folder", isDirectory: true)), slot: 4, ring: .far)
+        CharmstoneConfig.setTarget(.app("old.hidden"), slot: 11, ring: .far)
+        let originals = rings.map { ring in (0 ..< 8).map { CharmstoneConfig.target(slot: $0, ring: ring) } }
+
+        CharmstoneConfig.setSlotCount(12)
+        #expect(CharmstoneConfig.slotCount == 12)
+        #expect(CharmstoneConfig.slots.count == 12)
+        for (ring, original) in zip(rings, originals) {
+            for quadrant in 0 ..< 4 {
+                #expect(CharmstoneConfig.target(slot: quadrant * 3, ring: ring) == original[quadrant * 2])
+                #expect(CharmstoneConfig.target(slot: quadrant * 3 + 1, ring: ring) == original[quadrant * 2 + 1])
+                #expect(CharmstoneConfig.target(slot: quadrant * 3 + 2, ring: ring) == nil)
+            }
+            #expect(CharmstoneConfig.fixedApps(ring: ring).count == 12)
+        }
+
+        CharmstoneConfig.setSlotCount(4)
+        #expect(CharmstoneConfig.slotCount == 4)
+        for (ring, original) in zip(rings, originals) {
+            for quadrant in 0 ..< 4 {
+                #expect(CharmstoneConfig.target(slot: quadrant, ring: ring) == original[quadrant * 2])
+            }
+        }
+        CharmstoneConfig.setSlotCount(8)
+        for (ring, original) in zip(rings, originals) {
+            for quadrant in 0 ..< 4 {
+                #expect(CharmstoneConfig.target(slot: quadrant * 2, ring: ring) == original[quadrant * 2])
+                #expect(CharmstoneConfig.target(slot: quadrant * 2 + 1, ring: ring) == nil)
+            }
+        }
+    }
+
+    @Test func slotEditorFitsEveryRotatedCardWithoutOverlapOrClipping() {
+        for count in stride(from: 4, through: 32, by: 4) {
+            for scale in CardScale.allCases {
+                for width: CGFloat in [340, 520] {
+                    let geometry = SlotEditorGeometry(
+                        size: CGSize(width: width, height: max(340, CGFloat(count) * 16)),
+                        slotCount: count,
+                        preferredCardSize: CGSize(width: scale.dimension, height: scale.height),
+                        preferredRadius: scale.dimension * 1.45
+                    )
+                    let halfStep = CGFloat.pi / CGFloat(count)
+                    let chord = 2 * geometry.radius * sin(halfStep)
+                    let projected = geometry.cardWidth * cos(halfStep) + geometry.cardHeight * sin(halfStep)
+                    #expect(geometry.cardWidth >= 12)
+                    #expect(chord > projected)
+                    #expect(abs(geometry.cardHeight / geometry.cardWidth - scale.height / scale.dimension) < 0.001)
+                    for index in 0 ..< count {
+                        let slot = CharmstoneSlot(index: index, count: count)
+                        let center = geometry.center(for: slot)
+                        let hitSize = geometry.hitSize(rotation: slot.angle + .pi / 2)
+                        #expect(center.x - hitSize.width / 2 >= 0)
+                        #expect(center.x + hitSize.width / 2 <= geometry.canvasWidth)
+                        #expect(center.y - hitSize.height / 2 >= 0)
+                        #expect(center.y + hitSize.height / 2 <= geometry.canvasHeight)
+                    }
+                }
+            }
+        }
+    }
+
     @Test func clearedSlotKeepsItsPositionAndDoesNotFallBackToDefault() {
         let defaults = OrbitPreferences.store
         let key = "charmstone.mainReticleSpec.2"

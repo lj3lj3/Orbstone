@@ -17,6 +17,8 @@ struct OrbitCenterControl: View {
     let onCancel: () -> Void
     let onConfirm: () -> Void
     let onDrop: ([NSItemProvider]) -> Bool
+    /// The settings preview shares the illuminated hub, but is not a summon session.
+    var showsCaption = true
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -79,7 +81,7 @@ struct OrbitCenterControl: View {
                     }
                 }
 
-                caption
+                if showsCaption { caption }
             }
         }
         // 点中心 = 中心当时说它会做的那件事。
