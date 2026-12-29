@@ -618,7 +618,7 @@ private struct CharmstoneSettingsPane: View {
                     appearanceRevision: appearanceRevision,
                     refresh: $refresh
                 )
-                SettingsNote(verbatim: "点击槽位选择应用或文件夹，也可从 Finder 拖入；悬停点右上角 × 或右键可清空。")
+                SettingsNote(verbatim: "点击槽位选择应用或文件夹，拖拽卡片可调换位置，也可从 Finder 拖入；悬停点右上角 × 或右键可清空。")
             }
 
             Section("唤出修饰键组合") {
@@ -753,6 +753,41 @@ struct SlotEditorGeometry: Hashable {
             y: localX * sin(rotation) + localY * cos(rotation)
         )
     }
+
+    /// 根据画布坐标命中目标槽位：优先精确命中旋转后的卡片矩形，其次匹配就近卡片；落在中心或环外返回空以取消拖拽。
+    func slotIndex(at point: CGPoint, slotCount: Int, rotationFollow: Double = 1.0) -> Int? {
+        let normalized = CharmstoneConfig.normalizedSlotCount(slotCount)
+        let halfWidth = cardWidth / 2
+        let halfHeight = cardHeight / 2
+        var nearestIndex: Int?
+        var nearestDistance = CGFloat.greatestFiniteMagnitude
+
+        for index in 0 ..< normalized {
+            let slot = CharmstoneSlot(index: index, count: normalized)
+            let slotCenter = center(for: slot)
+            let dx = point.x - slotCenter.x
+            let dy = point.y - slotCenter.y
+            let rotation = (slot.angle + .pi / 2) * rotationFollow
+            let localX = dx * cos(-rotation) - dy * sin(-rotation)
+            let localY = dx * sin(-rotation) + dy * cos(-rotation)
+            if abs(localX) <= halfWidth && abs(localY) <= halfHeight {
+                return index
+            }
+            let distance = hypot(dx, dy)
+            if distance < nearestDistance {
+                nearestDistance = distance
+                nearestIndex = index
+            }
+        }
+
+        // 拖回中心光源区视为取消，避免误换槽位。
+        let hubDistance = hypot(point.x - hub.x, point.y - hub.y)
+        let cancelRadius = max(16, radius - max(cardWidth, cardHeight) * 0.75)
+        if hubDistance < cancelRadius { return nil }
+
+        let dropTolerance = max(cardWidth, cardHeight) * 0.65
+        return nearestDistance <= dropTolerance ? nearestIndex : nil
+    }
 }
 
 /// The editor reads exactly the same slot records as the actual summon ring.
@@ -786,6 +821,8 @@ private struct CharmstoneRingEditor: View {
 
 /// Hover and drag state belongs here so moving the pointer doesn't reload App icons.
 private struct CharmstoneRingEditorCanvas: View {
+    static let coordinateSpaceName = "slotEditorCanvas"
+
     let ring: CharmstoneRing
     let apps: [AppRecord]
     let cardScale: CardScale
@@ -795,9 +832,12 @@ private struct CharmstoneRingEditorCanvas: View {
     @Binding var refresh: Int
     @State private var hoveredIndex: Int?
     @State private var dropIndex: Int?
+    @State private var draggingIndex: Int?
+    @State private var dragPoint: CGPoint?
+    @State private var dragTargetIndex: Int?
     @Environment(\.colorScheme) private var colorScheme
 
-    private var highlightedIndex: Int? { dropIndex ?? hoveredIndex }
+    private var highlightedIndex: Int? { dropIndex ?? dragTargetIndex ?? hoveredIndex }
     private var previewScheme: ColorScheme {
         switch cardFinish {
         case .white: .light
@@ -838,10 +878,35 @@ private struct CharmstoneRingEditorCanvas: View {
                             ring: ring,
                             app: app,
                             layout: layout,
-                            isHovered: hoveredIndex == index,
+                            isHovered: draggingIndex == nil && hoveredIndex == index,
+                            isDragging: draggingIndex == index,
                             onHover: { inside in
                                 if inside { hoveredIndex = index }
                                 else if hoveredIndex == index { hoveredIndex = nil }
+                            },
+                            onDragChanged: { location in
+                                draggingIndex = index
+                                dragPoint = location
+                                dragTargetIndex = layout.slotIndex(
+                                    at: location,
+                                    slotCount: apps.count,
+                                    rotationFollow: OrbitPreferences.cardRotationFollow
+                                )
+                            },
+                            onDragEnded: { location in
+                                let finalTarget = layout.slotIndex(
+                                    at: location,
+                                    slotCount: apps.count,
+                                    rotationFollow: OrbitPreferences.cardRotationFollow
+                                )
+                                draggingIndex = nil
+                                dragPoint = nil
+                                dragTargetIndex = nil
+                                if let target = finalTarget, target != index,
+                                   apps.count == CharmstoneConfig.slotCount {
+                                    CharmstoneConfig.swapTargets(slot: index, with: target, ring: ring)
+                                    refresh += 1
+                                }
                             },
                             isDropTargeted: Binding(
                                 get: { dropIndex == index },
@@ -853,7 +918,7 @@ private struct CharmstoneRingEditorCanvas: View {
                             refresh: $refresh
                         )
                         .position(layout.center(for: slot))
-                        .zIndex(highlightedIndex == index ? 1 : 0)
+                        .zIndex(draggingIndex == index ? 2 : (highlightedIndex == index ? 1 : 0))
                     }
 
                     // The same illuminated hub, without summon-specific Esc or drop actions.
@@ -886,7 +951,21 @@ private struct CharmstoneRingEditorCanvas: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                     }
+
+                    if let dragging = draggingIndex, let point = dragPoint,
+                       apps.indices.contains(dragging), !apps[dragging].isEmptySlot {
+                        Image(nsImage: apps[dragging].icon)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: layout.cardWidth * 0.72, height: layout.cardWidth * 0.72)
+                            .shadow(color: .black.opacity(0.32), radius: 8, y: 4)
+                            .position(point)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .zIndex(10)
+                    }
                 }
+                .coordinateSpace(name: Self.coordinateSpaceName)
                 .environment(\.colorScheme, previewScheme)
                 .frame(width: layout.canvasWidth, height: layout.canvasHeight)
             }
@@ -953,7 +1032,10 @@ private struct CharmstoneRingSlot: View {
     let app: AppRecord
     let layout: SlotEditorGeometry
     let isHovered: Bool
+    let isDragging: Bool
     let onHover: (Bool) -> Void
+    let onDragChanged: (CGPoint) -> Void
+    let onDragEnded: (CGPoint) -> Void
     @Binding var isDropTargeted: Bool
     @Binding var refresh: Int
 
@@ -962,29 +1044,38 @@ private struct CharmstoneRingSlot: View {
     var body: some View {
         let hitSize = layout.hitSize(rotation: rotation)
         ZStack {
-            Button(action: chooseTarget) {
-                ZStack {
-                    Color.clear
-                    if app.isEmptySlot {
-                        Image(systemName: "plus")
-                            .font(.system(size: layout.cardWidth * 0.32, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Image(nsImage: app.icon)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: layout.cardWidth * 0.62, height: layout.cardWidth * 0.62)
-                    }
+            ZStack {
+                Color.clear
+                if app.isEmptySlot {
+                    Image(systemName: "plus")
+                        .font(.system(size: layout.cardWidth * 0.32, weight: .medium))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Image(nsImage: app.icon)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: layout.cardWidth * 0.62, height: layout.cardWidth * 0.62)
                 }
-                .frame(width: hitSize.width, height: hitSize.height)
-                .contentShape(SlotEditorHitShape(cardSize: layout.cardSize, rotation: rotation))
             }
-            .buttonStyle(.plain)
+            .opacity(isDragging ? 0.3 : 1)
+            .frame(width: hitSize.width, height: hitSize.height)
+            .contentShape(SlotEditorHitShape(cardSize: layout.cardSize, rotation: rotation))
+            .onTapGesture(perform: chooseTarget)
+            .gesture(
+                DragGesture(
+                    minimumDistance: 6,
+                    coordinateSpace: .named(CharmstoneRingEditorCanvas.coordinateSpaceName)
+                )
+                .onChanged { value in onDragChanged(value.location) }
+                .onEnded { value in onDragEnded(value.location) },
+                including: app.isEmptySlot ? .none : .all
+            )
             .help(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
             .accessibilityLabel(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
+            .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("slot-\(ring.rawValue)-\(slot.index)")
 
-            if !app.isEmptySlot && isHovered && !isDropTargeted {
+            if !app.isEmptySlot && isHovered && !isDropTargeted && !isDragging {
                 let badgeSize = layout.clearButtonSize
                 let offset = layout.clearButtonOffset(rotation: rotation)
                 Button {

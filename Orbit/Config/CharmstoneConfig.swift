@@ -305,6 +305,19 @@ nonisolated enum CharmstoneConfig {
         }
     }
 
+    /// 交换同一环中两个槽位的目标配置（目标为空槽时等价于移动并清空原槽）。
+    @MainActor
+    static func swapTargets(slot source: Int, with destination: Int, ring: CharmstoneRing) {
+        let count = slotCount
+        guard source != destination,
+              (0 ..< count).contains(source),
+              (0 ..< count).contains(destination) else { return }
+        let sourceTarget = target(slot: source, ring: ring)
+        let destinationTarget = target(slot: destination, ring: ring)
+        setTarget(destinationTarget, slot: source, ring: ring)
+        setTarget(sourceTarget, slot: destination, ring: ring)
+    }
+
     /// 唤出修饰键组合，默认 Command+Option+Control+Shift。
     static var summonFlags: CGEventFlags {
         var flags: CGEventFlags = []

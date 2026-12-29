@@ -1797,6 +1797,65 @@ struct OrbitTests {
         }
     }
 
+    @Test func swappingSlotsMovesIntoEmptySlotsAndSwapsAppsAndFoldersWithoutAffectingOtherRing() {
+        let store = OrbitPreferences.store
+        let keys = [CharmstoneConfig.slotCountKey] + ["mainReticleSpec.", "farReticleSpec."].flatMap { prefix in
+            (0 ..< 32).map { "charmstone.\(prefix)\($0)" }
+        }
+        let previous = keys.compactMap { key in store.object(forKey: key).map { (key, $0) } }
+        defer {
+            for key in keys { store.removeObject(forKey: key) }
+            for (key, value) in previous { store.set(value, forKey: key) }
+        }
+        for key in keys { store.removeObject(forKey: key) }
+        store.set(8, forKey: CharmstoneConfig.slotCountKey)
+
+        let farOriginal = (0 ..< 8).map { CharmstoneConfig.target(slot: $0, ring: .far) }
+        let nearSlot0 = CharmstoneConfig.target(slot: 0, ring: .near)
+        let nearSlot1 = CharmstoneConfig.target(slot: 1, ring: .near)
+        CharmstoneConfig.swapTargets(slot: 0, with: 1, ring: .near)
+        #expect(CharmstoneConfig.target(slot: 0, ring: .near) == nearSlot1)
+        #expect(CharmstoneConfig.target(slot: 1, ring: .near) == nearSlot0)
+        #expect((0 ..< 8).map { CharmstoneConfig.target(slot: $0, ring: .far) } == farOriginal)
+
+        CharmstoneConfig.setTarget(nil, slot: 2, ring: .near)
+        CharmstoneConfig.swapTargets(slot: 0, with: 2, ring: .near)
+        #expect(CharmstoneConfig.target(slot: 2, ring: .near) == nearSlot1)
+        #expect(CharmstoneConfig.target(slot: 0, ring: .near) == nil)
+
+        let folder = CharmstoneSlotTarget.folder(URL(fileURLWithPath: "/tmp/swap-folder", isDirectory: true))
+        CharmstoneConfig.setTarget(folder, slot: 4, ring: .near)
+        CharmstoneConfig.swapTargets(slot: 4, with: 2, ring: .near)
+        #expect(CharmstoneConfig.target(slot: 2, ring: .near) == folder)
+        #expect(CharmstoneConfig.target(slot: 4, ring: .near) == nearSlot1)
+
+        CharmstoneConfig.swapTargets(slot: 2, with: 2, ring: .near)
+        CharmstoneConfig.swapTargets(slot: 0, with: 99, ring: .near)
+        #expect(CharmstoneConfig.target(slot: 2, ring: .near) == folder)
+        #expect(CharmstoneConfig.target(slot: 0, ring: .near) == nil)
+    }
+
+    @Test func slotEditorHitTestResolvesEveryCardAndCancelsAtHubAndOutsideRing() {
+        for count in stride(from: 4, through: 32, by: 4) {
+            for scale in CardScale.allCases {
+                for width: CGFloat in [340, 520] {
+                    let geometry = SlotEditorGeometry(
+                        size: CGSize(width: width, height: max(340, CGFloat(count) * 16)),
+                        slotCount: count,
+                        preferredCardSize: CGSize(width: scale.dimension, height: scale.height),
+                        preferredRadius: scale.dimension * 1.45
+                    )
+                    for index in 0 ..< count {
+                        let slot = CharmstoneSlot(index: index, count: count)
+                        #expect(geometry.slotIndex(at: geometry.center(for: slot), slotCount: count) == index)
+                    }
+                    #expect(geometry.slotIndex(at: geometry.hub, slotCount: count) == nil)
+                    #expect(geometry.slotIndex(at: CGPoint(x: -50, y: -50), slotCount: count) == nil)
+                }
+            }
+        }
+    }
+
     @Test func clearedSlotKeepsItsPositionAndDoesNotFallBackToDefault() {
         let defaults = OrbitPreferences.store
         let key = "charmstone.mainReticleSpec.2"
