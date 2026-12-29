@@ -618,7 +618,7 @@ private struct CharmstoneSettingsPane: View {
                     appearanceRevision: appearanceRevision,
                     refresh: $refresh
                 )
-                SettingsNote(verbatim: "点击槽位选择应用或文件夹，也可从 Finder 拖入；右键清空或更换。")
+                SettingsNote(verbatim: "点击槽位选择应用或文件夹，也可从 Finder 拖入；悬停点右上角 × 或右键可清空。")
             }
 
             Section("唤出修饰键组合") {
@@ -736,6 +736,23 @@ struct SlotEditorGeometry: Hashable {
             height: abs(sin(rotation)) * cardWidth + abs(cos(rotation)) * cardHeight
         )
     }
+
+    /// 悬停清空按钮的直径，随卡片尺寸缩放，确保小卡片不溢出且大卡片易点击。
+    var clearButtonSize: CGFloat {
+        min(20, max(10, min(cardWidth, cardHeight) * 0.28))
+    }
+
+    /// 清空按钮相对卡片中心的偏移，落在旋转后卡片的外侧角内，避免遮挡相邻槽位或超出画布。
+    func clearButtonOffset(rotation: Double) -> CGPoint {
+        let buttonRadius = clearButtonSize / 2
+        let margin = min(3, min(cardWidth, cardHeight) * 0.06)
+        let localX = max(0, cardWidth / 2 - buttonRadius - margin)
+        let localY = -max(0, cardHeight / 2 - buttonRadius - margin)
+        return CGPoint(
+            x: localX * cos(rotation) - localY * sin(rotation),
+            y: localX * sin(rotation) + localY * cos(rotation)
+        )
+    }
 }
 
 /// The editor reads exactly the same slot records as the actual summon ring.
@@ -821,6 +838,7 @@ private struct CharmstoneRingEditorCanvas: View {
                             ring: ring,
                             app: app,
                             layout: layout,
+                            isHovered: hoveredIndex == index,
                             onHover: { inside in
                                 if inside { hoveredIndex = index }
                                 else if hoveredIndex == index { hoveredIndex = nil }
@@ -934,6 +952,7 @@ private struct CharmstoneRingSlot: View {
     let ring: CharmstoneRing
     let app: AppRecord
     let layout: SlotEditorGeometry
+    let isHovered: Bool
     let onHover: (Bool) -> Void
     @Binding var isDropTargeted: Bool
     @Binding var refresh: Int
@@ -942,28 +961,54 @@ private struct CharmstoneRingSlot: View {
 
     var body: some View {
         let hitSize = layout.hitSize(rotation: rotation)
-        Button(action: chooseTarget) {
-            ZStack {
-                Color.clear
-                if app.isEmptySlot {
-                    Image(systemName: "plus")
-                        .font(.system(size: layout.cardWidth * 0.32, weight: .medium))
-                        .foregroundStyle(.secondary)
-                } else {
-                    Image(nsImage: app.icon)
+        ZStack {
+            Button(action: chooseTarget) {
+                ZStack {
+                    Color.clear
+                    if app.isEmptySlot {
+                        Image(systemName: "plus")
+                            .font(.system(size: layout.cardWidth * 0.32, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Image(nsImage: app.icon)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: layout.cardWidth * 0.62, height: layout.cardWidth * 0.62)
+                    }
+                }
+                .frame(width: hitSize.width, height: hitSize.height)
+                .contentShape(SlotEditorHitShape(cardSize: layout.cardSize, rotation: rotation))
+            }
+            .buttonStyle(.plain)
+            .help(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
+            .accessibilityLabel(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
+            .accessibilityIdentifier("slot-\(ring.rawValue)-\(slot.index)")
+
+            if !app.isEmptySlot && isHovered && !isDropTargeted {
+                let badgeSize = layout.clearButtonSize
+                let offset = layout.clearButtonOffset(rotation: rotation)
+                Button {
+                    setTarget(nil)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: layout.cardWidth * 0.62, height: layout.cardWidth * 0.62)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color.white, Color.black.opacity(0.62))
+                        .frame(width: badgeSize, height: badgeSize)
+                        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .help(Text("prefs.slot.clear"))
+                .accessibilityLabel(Text("prefs.slot.clear"))
+                .accessibilityIdentifier("slot-clear-\(ring.rawValue)-\(slot.index)")
+                .offset(x: offset.x, y: offset.y)
             }
-            .frame(width: hitSize.width, height: hitSize.height)
-            .contentShape(SlotEditorHitShape(cardSize: layout.cardSize, rotation: rotation))
         }
-        .buttonStyle(.plain)
+        .frame(width: hitSize.width, height: hitSize.height)
+        .contentShape(SlotEditorHitShape(cardSize: layout.cardSize, rotation: rotation))
         .onHover(perform: onHover)
-        .help(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
-        .accessibilityLabel(app.isEmptySlot ? Text("prefs.slot.empty") : Text(verbatim: app.name))
-        .accessibilityIdentifier("slot-\(ring.rawValue)-\(slot.index)")
         .contextMenu {
             Button(action: chooseTarget) {
                 Label("prefs.slot.chooseTarget", systemImage: "folder")

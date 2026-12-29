@@ -1763,6 +1763,40 @@ struct OrbitTests {
         }
     }
 
+    @Test func slotEditorClearButtonStaysInsideEveryRotatedCardAndCanvas() {
+        for count in stride(from: 4, through: 32, by: 4) {
+            for scale in CardScale.allCases {
+                for width: CGFloat in [340, 520] {
+                    let geometry = SlotEditorGeometry(
+                        size: CGSize(width: width, height: max(340, CGFloat(count) * 16)),
+                        slotCount: count,
+                        preferredCardSize: CGSize(width: scale.dimension, height: scale.height),
+                        preferredRadius: scale.dimension * 1.45
+                    )
+                    let radius = geometry.clearButtonSize / 2
+                    #expect(geometry.clearButtonSize >= 10)
+                    #expect(geometry.clearButtonSize <= 20)
+                    for index in 0 ..< count {
+                        let slot = CharmstoneSlot(index: index, count: count)
+                        let rotation = slot.angle + .pi / 2
+                        let offset = geometry.clearButtonOffset(rotation: rotation)
+                        // 逆旋转回卡片局部坐标，校验按钮圆盘完全落在卡片矩形内。
+                        let localX = offset.x * cos(-rotation) - offset.y * sin(-rotation)
+                        let localY = offset.x * sin(-rotation) + offset.y * cos(-rotation)
+                        #expect(abs(localX) + radius <= geometry.cardWidth / 2 + 0.001)
+                        #expect(abs(localY) + radius <= geometry.cardHeight / 2 + 0.001)
+                        let center = geometry.center(for: slot)
+                        let buttonCenter = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
+                        #expect(buttonCenter.x - radius >= 0)
+                        #expect(buttonCenter.x + radius <= geometry.canvasWidth)
+                        #expect(buttonCenter.y - radius >= 0)
+                        #expect(buttonCenter.y + radius <= geometry.canvasHeight)
+                    }
+                }
+            }
+        }
+    }
+
     @Test func clearedSlotKeepsItsPositionAndDoesNotFallBackToDefault() {
         let defaults = OrbitPreferences.store
         let key = "charmstone.mainReticleSpec.2"
